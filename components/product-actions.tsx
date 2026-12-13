@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button"
 import { Heart, Share2, FileText } from "lucide-react"
 import React from "react"
-import { Product } from "@/lib/database"
+import type { Product } from "@/lib/database"
 import { QuoteRequestDialog } from "./quote-request-dialog"
 
 interface ProductActionsProps {

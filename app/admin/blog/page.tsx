@@ -392,7 +392,7 @@ const BlogForm = memo(({ postState, setPostState, categories }: { postState: any
                       <TableCell>{new Date(post.publish_date).toLocaleDateString()}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end space-x-2">
-                          <Link href={`/blog/${post.slug}`} target="_blank">
+                          <Link href={`/en/blog/${post.slug}`} target="_blank">
                             <Button variant="ghost" size="sm" title="View Post"><Eye className="h-4 w-4 text-blue-600" /></Button>
                           </Link>
                           <Button variant="ghost" size="sm" title="Edit Post" onClick={() => handleOpenEditDialog(post)}><Edit className="h-4 w-4 text-green-600" /></Button>

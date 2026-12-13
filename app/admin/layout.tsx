@@ -1,158 +1,177 @@
-"use client"
+"use client";
 
-import type React from "react"
-
-import { useState, useEffect } from "react"
-import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
-import { Button } from "@/components/ui/button"
-import { LayoutDashboard, Package, FileText, Users, Settings, LogOut, Menu, X, Bell, Search, Mail as MailIcon, ClipboardList, Target, Lightbulb, Image as ImageIcon } from "lucide-react"
-import Link from "next/link"
-import { Badge } from "@/components/ui/badge"
-import { usePathname } from "next/navigation"
-import { Input } from "@/components/ui/input"
-import { Suspense } from "react"
+import type React from "react";
+import { useState, useEffect, Suspense } from "react";
+import { useRouter, usePathname } from "next/navigation";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  LayoutDashboard,
+  Package,
+  FileText,
+  LogOut,
+  Menu,
+  X,
+  Mail as MailIcon,
+  ClipboardList,
+  Bot,
+  Image as ImageIcon,
+  Layers,
+  Ship,
+  ExternalLink,
+} from "lucide-react";
 
 const navigation = [
-   { name: "Dashboard", href: "/admin", icon: LayoutDashboard },
-   { name: "Messages", href: "/admin/messages", icon: MailIcon },
-   { name: "Quote Requests", href: "/admin/quotes", icon: ClipboardList },
-   { name: "Products", href: "/admin/products", icon: Package },
-   { name: "SEO Dashboard", href: "/admin/seo-dashboard", icon: Target },
-   { name: "Content Opportunities", href: "/admin/content-opportunities", icon: Lightbulb },
-   { name: "Categories", href: "/admin/categories", icon: Package },
-   { name: "Blog", href: "/admin/blog", icon: FileText },
-   { name: "JSON Blog Create", href: "/admin/blog/json-create", icon: FileText },
-   { name: "Image Upload", href: "/admin/image-upload", icon: ImageIcon }, // New entry
-   { name: "Users", href: "/admin/users", icon: Users },
-   { name: "Settings", href: "/admin/settings", icon: Settings },
- ]
+  { name: "Overview", href: "/admin", icon: LayoutDashboard },
+  { name: "Autonomous SEO & AI Council", href: "/admin/seo-command", icon: Bot, highlight: true },
+  { name: "RFQ Proforma Requests", href: "/admin/quotes", icon: ClipboardList },
+  { name: "Buyer Messages", href: "/admin/messages", icon: MailIcon },
+  { name: "B2B Products & Supplier Vault", href: "/admin/products", icon: Package },
+  { name: "Categories & Divisions", href: "/admin/categories", icon: Layers },
+  { name: "Engineering Guides (Blog)", href: "/admin/blog", icon: FileText },
+  { name: "JSON Bulk Import", href: "/admin/products/json-import", icon: FileText },
+  { name: "Media Library", href: "/admin/image-upload", icon: ImageIcon },
+  { name: "Corporate Settings", href: "/admin/settings", icon: Layers },
+];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [unreadCount, setUnreadCount] = useState(0)
-  const pathname = usePathname()
-  const router = useRouter()
-  const supabase = createClient()
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const pathname = usePathname();
+  const router = useRouter();
 
   const handleSignOut = async () => {
-    await supabase.auth.signOut()
-    router.push("/login")
-    router.refresh()
-  }
-
-  const fetchUnreadCount = async () => {
-    try {
-      const response = await fetch("/api/admin/messages?status=Yeni&limit=1")
-      if (response.ok) {
-        const data = await response.json()
-        setUnreadCount(data.count || 0)
-      }
-    } catch (error) {
-      console.error("Failed to fetch unread messages count:", error)
-    }
-  }
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login");
+    router.refresh();
+  };
 
   useEffect(() => {
-    fetchUnreadCount()
-    const interval = setInterval(fetchUnreadCount, 30000) // Fetch every 30 seconds
-    return () => clearInterval(interval)
-  }, [])
+    const fetchUnread = async () => {
+      try {
+        const res = await fetch("/api/admin/messages?status=Yeni&limit=1");
+        if (res.ok) {
+          const data = await res.json();
+          setUnreadCount(data.count || 0);
+        }
+      } catch {
+        // ignore
+      }
+    };
+    fetchUnread();
+  }, []);
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
-      {/* Mobile sidebar overlay */}
+    <div className="min-h-screen bg-slate-100 flex">
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="fixed inset-0 bg-gray-600 bg-opacity-75" onClick={() => setSidebarOpen(false)} />
+          <div
+            className="fixed inset-0 bg-slate-950/75"
+            onClick={() => setSidebarOpen(false)}
+          />
         </div>
       )}
 
       {/* Sidebar */}
-      <div
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white shadow-lg transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:w-64 ${
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-68 bg-slate-950 text-slate-200 border-r border-slate-800 transform transition-transform duration-300 lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
-        } flex flex-col`}
+        } flex flex-col w-64`}
       >
-        <div className="flex items-center justify-between h-16 px-6 border-b border-gray-200 flex-shrink-0">
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 bg-gradient-to-r from-blue-600 to-cyan-600 rounded-lg flex items-center justify-center">
-              <span className="text-white font-bold text-sm">A</span>
+        <div className="flex items-center justify-between h-16 px-5 border-b border-slate-800">
+          <Link href="/admin" className="flex items-center gap-2.5">
+            <div className="w-8 h-8 bg-amber-500 text-slate-950 rounded-lg flex items-center justify-center font-black">
+              <Ship className="h-4 w-4" />
             </div>
-            <span className="text-xl font-bold text-gray-900">Admin Panel</span>
-          </div>
-          <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setSidebarOpen(false)}>
+            <div>
+              <div className="text-sm font-extrabold text-white">AZUL COMMAND</div>
+              <div className="text-[10px] font-mono text-amber-400">B2B Export & SEO OS</div>
+            </div>
+          </Link>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="lg:hidden text-slate-400"
+            onClick={() => setSidebarOpen(false)}
+          >
             <X className="h-5 w-5" />
           </Button>
         </div>
 
-        <nav className="mt-6 px-3 flex-grow overflow-y-auto">
-          <div className="space-y-1">
-            {navigation.map((item) => {
-              const isActive = pathname === item.href
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  className={`group flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                    isActive
-                      ? "bg-gradient-to-r from-blue-500 to-cyan-500 text-white"
-                      : "text-gray-700 hover:bg-gray-100"
-                  }`}
-                >
-                  <item.icon className="mr-3 h-5 w-5" />
-                  {item.name}
-                  {item.name === "Messages" && unreadCount > 0 && (
-                    <Badge className="ml-auto">{unreadCount}</Badge>
-                  )}
-                </Link>
-              )
-            })}
-          </div>
+        <nav className="mt-4 px-3 flex-grow overflow-y-auto space-y-1">
+          {navigation.map((item) => {
+            const isActive = pathname === item.href;
+            return (
+              <Link
+                key={item.name}
+                href={item.href}
+                onClick={() => setSidebarOpen(false)}
+                className={`flex items-center px-3 py-2.5 text-xs font-semibold rounded-lg transition-colors ${
+                  isActive
+                    ? "bg-amber-500 text-slate-950 font-bold"
+                    : item.highlight
+                      ? "bg-amber-500/10 text-amber-300 border border-amber-500/30 hover:bg-amber-500/20"
+                      : "text-slate-300 hover:bg-slate-900 hover:text-white"
+                }`}
+              >
+                <item.icon className="mr-2.5 h-4 w-4 flex-shrink-0" />
+                <span className="truncate">{item.name}</span>
+                {item.name === "Buyer Messages" && unreadCount > 0 && (
+                  <Badge className="ml-auto bg-red-500 text-white text-[10px]">{unreadCount}</Badge>
+                )}
+              </Link>
+            );
+          })}
         </nav>
-        <div className="mt-auto px-3 py-2">
-          <Button
-            variant="ghost"
-            className="w-full justify-start text-gray-700 hover:bg-gray-100 rounded-lg"
-            onClick={handleSignOut}
-          >
-            <LogOut className="mr-3 h-5 w-5" />
-            Sign Out
-          </Button>
-        </div>
-      </div>
 
-      {/* Main content */}
-      <div className="lg:ml-64 flex-1 overflow-auto">
-        {/* Top header */}
-        <header className="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-30">
-          <div className="flex items-center justify-between h-16 px-6">
-            <div className="flex items-center space-x-4">
-              <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setSidebarOpen(true)}>
-                <Menu className="h-5 w-5" />
-              </Button>
-              <div className="relative flex-grow max-w-md">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-                <Input placeholder="Search..." className="pl-10 w-full bg-gray-50 border-0 focus:ring-0 focus:border-transparent" />
-              </div>
-            </div>
-            <div className="flex items-center space-x-4">
-              <Button variant="ghost" size="sm" className="relative">
-                <Bell className="h-5 w-5" />
-                <span className="absolute top-0 right-0 block h-2 w-2 rounded-full ring-2 ring-white bg-red-500" />
-              </Button>
-              <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-cyan-500 rounded-full flex items-center justify-center flex-shrink-0">
-                <span className="text-white font-bold text-sm">A</span>
-              </div>
-            </div>
+        <div className="p-3 border-t border-slate-800 space-y-1">
+          <Link
+            href="/en"
+            target="_blank"
+            className="flex items-center px-3 py-2 text-xs text-slate-400 hover:text-white rounded-lg hover:bg-slate-900"
+          >
+            <ExternalLink className="mr-2.5 h-4 w-4" />
+            Open Live Storefront
+          </Link>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="w-full flex items-center px-3 py-2 text-xs text-red-400 hover:bg-slate-900 rounded-lg"
+          >
+            <LogOut className="mr-2.5 h-4 w-4" />
+            Sign Out
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="lg:ml-64 flex-1 min-w-0 flex flex-col">
+        <header className="bg-white border-b border-slate-200 h-14 px-6 flex items-center justify-between sticky top-0 z-30">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="lg:hidden"
+              onClick={() => setSidebarOpen(true)}
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+            <span className="text-xs font-mono text-slate-500">
+              https://www.azulglobaltrade.com · Multi-Vertical Silo Engine
+            </span>
           </div>
+          <Badge variant="outline" className="font-mono text-xs border-emerald-300 text-emerald-700 bg-emerald-50">
+            Supplier Confidentiality Shield: ACTIVE
+          </Badge>
         </header>
 
-        {/* Page content */}
-        <main className="p-6">
-          <Suspense fallback={<div>Loading...</div>}>{children}</Suspense>
+        <main className="p-6 flex-1">
+          <Suspense fallback={<div className="text-sm text-slate-500">Loading module...</div>}>
+            {children}
+          </Suspense>
         </main>
       </div>
     </div>
-  )
+  );
 }

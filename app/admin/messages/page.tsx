@@ -32,7 +32,7 @@ import {
 import { Trash2, ChevronDown } from "lucide-react"
 import { useToast } from "@/components/ui/use-toast"
 import { cn } from "@/lib/utils"
-import { getMessages, Message } from "@/lib/database"
+import type { Message } from "@/lib/database"
 
 export default function MessagesPage() {
   const router = useRouter()
@@ -40,7 +40,7 @@ export default function MessagesPage() {
   const { toast } = useToast()
 
   const [messages, setMessages] = useState<Message[]>([])
-  const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   
@@ -55,14 +55,16 @@ export default function MessagesPage() {
     setLoading(true)
     setError(null)
     try {
-      const { data, count } = await getMessages({
-        page: pagination.page,
-        limit: 10,
+      const params = new URLSearchParams({
+        page: String(pagination.page),
+        limit: "10",
         status: statusFilter,
         search: searchTerm,
-        sortBy: "created_at",
         sortOrder: "desc",
       })
+      const res = await fetch(`/api/admin/messages?${params.toString()}`)
+      if (!res.ok) throw new Error("Failed to fetch messages")
+      const { data, count } = await res.json()
       setMessages(data || [])
       setPagination(prev => ({ ...prev, totalPages: Math.ceil(count / 10) }))
     } catch (err: any) {
@@ -95,7 +97,7 @@ export default function MessagesPage() {
     }
   }
 
-  const handleSelectRow = (id: number, checked: boolean) => {
+  const handleSelectRow = (id: string, checked: boolean) => {
     if (checked) {
       setSelectedIds((prev) => [...prev, id])
     } else {

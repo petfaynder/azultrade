@@ -1,0 +1,57 @@
+services:
+  azul-postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: azultrade_db
+      POSTGRES_USER: azul_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - azul_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U azul_user -d azultrade_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  azul-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      azul-postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://azul_user:${POSTGRES_PASSWORD}@azul-postgres:5432/azultrade_db?schema=public
+      PGVECTOR_DATABASE_URL: postgresql://azul_user:${POSTGRES_PASSWORD}@azul-postgres:5432/azultrade_db
+      NEXT_PUBLIC_SITE_URL: https://www.azulglobaltrade.com
+      NEXT_PUBLIC_SITE_NAME: Azul Global Trade
+      JWT_SECRET: ${JWT_SECRET}
+      CRON_SECRET: ${CRON_SECRET}
+      ADMIN_INITIAL_EMAIL: ${ADMIN_INITIAL_EMAIL:-admin@azulglobaltrade.com}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD}
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL:-http://botas-litellm:4000}
+      LITELLM_API_KEY: ${LITELLM_API_KEY:-}
+      GSC_SITE_URL: ${GSC_SITE_URL:-sc-domain:azulglobaltrade.com}
+      GSC_SERVICE_ACCOUNT_JSON: ${GSC_SERVICE_ACCOUNT_JSON:-}
+      DATAFORSEO_LOGIN: ${DATAFORSEO_LOGIN:-}
+      DATAFORSEO_PASSWORD: ${DATAFORSEO_PASSWORD:-}
+      INDEXNOW_KEY: ${INDEXNOW_KEY:-azul7f9e3c2a1b4d8e6f0a5c9b2d4e8f}
+    networks:
+      - default
+      - dokploy-network
+    volumes:
+      - azul_uploads:/app/public/uploads
+    ports:
+      - "3000:3000"
+
+networks:
+  default:
+  dokploy-network:
+    external: true
+
+volumes:
+  azul_pg_data:
+  azul_uploads:

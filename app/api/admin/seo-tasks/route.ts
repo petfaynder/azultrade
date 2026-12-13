@@ -1,44 +1,45 @@
-import { createAdminClient } from '@/lib/supabase/server';
-import { NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from "next/server";
+import { requireAdminApiAuth } from "@/lib/auth";
+import { getProducts } from "@/lib/database";
 
-export async function GET() {
-  const supabase = createAdminClient();
+export async function GET(request: NextRequest) {
+  const auth = await requireAdminApiAuth(request);
+  if (!auth.ok) return auth.response;
 
-  try {
-    const { data: tasks, error } = await supabase
-      .from('seo_tasks')
-      .select(`
-        *,
-        products (
-          slug
-        )
-      `)
-      .order('created_at', { ascending: false });
+  const products = await getProducts({ include_seo: true });
+  const tasks = [];
+  const dueDate = new Date(Date.now() + 7 * 86400_000).toISOString().split("T")[0];
 
-    if (error) {
-      console.error('Error fetching SEO tasks:', error);
-      return NextResponse.json({ error: 'Could not fetch SEO tasks' }, { status: 500 });
+  for (const p of products) {
+    if (!p.has_meta_description) {
+      tasks.push({
+        id: `meta-${p.id}`,
+        product_id: p.id,
+        product_slug: p.slug,
+        product_name: p.name,
+        silo_slug: p.silo_slug,
+        task: `Optimize B2B FOB/CIF Meta Description for "${p.name}"`,
+        status: "pending",
+        priority: "high",
+        due_date: dueDate,
+        notes: "Include MOQ, HS Code or 40ft container loading benefit.",
+      });
     }
-
-    // Manually map the slug from the nested products object to the product_slug field
-    const tasksWithSlugs = tasks.map(task => {
-      // Handle case where product might be deleted
-      if (!task.products) {
-        return {
-          ...task,
-          product_slug: null,
-        };
-      }
-      return {
-        ...task,
-        product_slug: task.products.slug,
-      }
-    });
-
-
-    return NextResponse.json(tasksWithSlugs);
-  } catch (error) {
-    console.error('An unexpected error occurred:', error);
-    return NextResponse.json({ error: 'An unexpected error occurred' }, { status: 500 });
+    if (!p.hs_code || !p.container_capacity) {
+      tasks.push({
+        id: `b2b-${p.id}`,
+        product_id: p.id,
+        product_slug: p.slug,
+        product_name: p.name,
+        silo_slug: p.silo_slug,
+        task: `Add HS Code & 40ft Container Loading Specs to "${p.name}"`,
+        status: "pending",
+        priority: "high",
+        due_date: dueDate,
+        notes: "Importers & GEO search engines require 8-digit HS Code and container capacity.",
+      });
+    }
   }
+
+  return NextResponse.json(tasks);
 }

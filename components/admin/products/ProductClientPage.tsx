@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Plus, Eye, Edit, Trash2, Search, Filter, X, Upload, MoreHorizontal } from "lucide-react"
+import { Plus, Eye, Edit, Trash2, Search, Filter, X, Upload, MoreHorizontal, Sparkles, ShieldCheck } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   DropdownMenu,
@@ -22,13 +22,23 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useToast } from "@/hooks/use-toast"
 import TinyMCEEditor from "@/components/ui/tinymce-editor"
-import type { Category, Product } from "@/lib/database"
+import type { Category, Product, SiloRecord } from "@/lib/database"
 
 interface ProductFormProps {
   formData: {
     name: string
+    silo_id: string
     category_id: string
     manufacturer: string
+    internal_manufacturer_name: string
+    public_brand_name: string
+    hide_manufacturer: boolean
+    hs_code: string
+    moq: string
+    container_capacity: string
+    port_of_loading: string
+    lead_time_days: string
+    short_summary: string
     price: string
     rich_description: string
     technical_specs: { title: string; value: string }[]
@@ -60,6 +70,9 @@ interface ProductFormProps {
     value: string,
   ) => void
   categories: Category[]
+  silos: SiloRecord[]
+  onAiEnrich: () => Promise<void>
+  aiEnriching: boolean
   handleAddProduct: () => Promise<void>
   handleEditProduct: () => Promise<void>
   resetForm: () => void
@@ -79,6 +92,9 @@ const ProductForm = ({
   updateImageArrayField,
   updateObjectArrayField,
   categories,
+  silos,
+  onAiEnrich,
+  aiEnriching,
   handleAddProduct,
   handleEditProduct,
   resetForm,
@@ -89,23 +105,163 @@ const ProductForm = ({
 }: ProductFormProps) => {
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4">
+      {/* AI Quick B2B Enricher Banner */}
+      <div className="p-4 rounded-xl bg-slate-950 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div className="text-xs font-mono text-amber-400 uppercase font-bold">
+            AI B2B Export Datasheet & HS-Code Assistant
+          </div>
+          <p className="text-xs text-slate-300 mt-0.5">
+            Enter a Product Name below and click Auto-Enrich to populate 8-digit HS Code, 40&apos; HC container loading, technical specs, and importer SEO metadata.
+          </p>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          disabled={aiEnriching}
+          onClick={onAiEnrich}
+          className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold whitespace-nowrap"
+        >
+          <Sparkles className="h-4 w-4 mr-1.5" />
+          {aiEnriching ? "Generating..." : "AI Auto-Enrich B2B Specs"}
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <Label htmlFor="name">Product Name *</Label>
           <Input
             id="name"
             value={formData.name}
             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-            placeholder="Enter product name"
+            placeholder="e.g., 16m3 Twin-Auger Vertical TMR Feed Mixer"
           />
         </div>
         <div>
-          <Label htmlFor="manufacturer">Manufacturer *</Label>
+          <Label>Industry Division (Silo) *</Label>
+          <Select
+            value={formData.silo_id}
+            onValueChange={(value) => setFormData({ ...formData, silo_id: value })}
+          >
+            <SelectTrigger>
+              <SelectValue placeholder="Select Industry Silo" />
+            </SelectTrigger>
+            <SelectContent>
+              {silos.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {s.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* Manufacturer Confidentiality Vault */}
+      <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-mono uppercase font-bold text-emerald-800 flex items-center gap-1.5">
+            <ShieldCheck className="h-4 w-4" />
+            <span>Supplier Confidentiality Vault (Prevents Buyers Bypassing You)</span>
+          </div>
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={formData.hide_manufacturer}
+              onChange={(e) => setFormData({ ...formData, hide_manufacturer: e.target.checked })}
+              className="rounded"
+            />
+            Hide Private Factory Name on Storefront
+          </label>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <Label htmlFor="internal_mfg" className="text-xs text-red-800 font-semibold">
+              Private Turkish Factory Name (Admin-Only Vault) *
+            </Label>
+            <Input
+              id="internal_mfg"
+              value={formData.internal_manufacturer_name}
+              onChange={(e) =>
+                setFormData({
+                  ...formData,
+                  internal_manufacturer_name: e.target.value,
+                  manufacturer: e.target.value,
+                })
+              }
+              placeholder="e.g., Konya Real Factory Ltd. (Never shown to buyers)"
+              className="bg-white"
+            />
+          </div>
+          <div>
+            <Label htmlFor="public_brand" className="text-xs text-emerald-900 font-semibold">
+              Public Storefront Brand Shown to Buyers
+            </Label>
+            <Input
+              id="public_brand"
+              value={formData.public_brand_name}
+              onChange={(e) => setFormData({ ...formData, public_brand_name: e.target.value })}
+              placeholder="Azul AgriTech — Verified Turkish OEM"
+              className="bg-white"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* B2B Customs & Container Specs */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl border border-slate-200 bg-slate-50">
+        <div>
+          <Label className="text-xs">8-Digit HS Code (GTİP)</Label>
           <Input
-            id="manufacturer"
-            value={formData.manufacturer}
-            onChange={(e) => setFormData({ ...formData, manufacturer: e.target.value })}
-            placeholder="Enter manufacturer"
+            value={formData.hs_code}
+            onChange={(e) => setFormData({ ...formData, hs_code: e.target.value })}
+            placeholder="e.g., 8436.10.00"
+            className="bg-white font-mono"
+          />
+        </div>
+        <div>
+          <Label className="text-xs">Minimum Order (MOQ)</Label>
+          <Input
+            value={formData.moq}
+            onChange={(e) => setFormData({ ...formData, moq: e.target.value })}
+            placeholder="1 Unit"
+            className="bg-white"
+          />
+        </div>
+        <div>
+          <Label className="text-xs">40&apos; High Cube Container Loading</Label>
+          <Input
+            value={formData.container_capacity}
+            onChange={(e) => setFormData({ ...formData, container_capacity: e.target.value })}
+            placeholder="2 Units per 40' HC (SKD)"
+            className="bg-white"
+          />
+        </div>
+        <div>
+          <Label className="text-xs">Port of Loading</Label>
+          <Input
+            value={formData.port_of_loading}
+            onChange={(e) => setFormData({ ...formData, port_of_loading: e.target.value })}
+            placeholder="Mersin / Izmir Port, Turkey"
+            className="bg-white"
+          />
+        </div>
+        <div>
+          <Label className="text-xs">Production Lead Time</Label>
+          <Input
+            value={formData.lead_time_days}
+            onChange={(e) => setFormData({ ...formData, lead_time_days: e.target.value })}
+            placeholder="15 - 22 Business Days"
+            className="bg-white"
+          />
+        </div>
+        <div>
+          <Label className="text-xs">Short Summary (Above Fold)</Label>
+          <Input
+            value={formData.short_summary}
+            onChange={(e) => setFormData({ ...formData, short_summary: e.target.value })}
+            placeholder="Concise B2B engineering summary..."
+            className="bg-white"
           />
         </div>
       </div>
@@ -466,12 +622,14 @@ const ProductForm = ({
 interface ProductClientPageProps {
     initialProducts: Product[];
     initialCategories: Category[];
+    initialSilos?: SiloRecord[];
 }
 
-export default function ProductClientPage({ initialProducts, initialCategories }: ProductClientPageProps) {
+export default function ProductClientPage({ initialProducts, initialCategories, initialSilos = [] }: ProductClientPageProps) {
   const [products, setProducts] = useState<Product[]>(initialProducts)
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([])
+  const [aiEnriching, setAiEnriching] = useState(false)
 
   useEffect(() => {
     console.log("Initial Products:", initialProducts); // DEBUG LOG
@@ -487,9 +645,19 @@ export default function ProductClientPage({ initialProducts, initialCategories }
   // Form states
   const [formData, setFormData] = useState<ProductFormProps["formData"]>({
     name: "",
+    silo_id: initialSilos[0]?.id || "silo-agri-machinery",
     category_id: "",
     manufacturer: "",
-    price: "",
+    internal_manufacturer_name: "",
+    public_brand_name: "Azul AgriTech — Verified Turkish OEM",
+    hide_manufacturer: true,
+    hs_code: "",
+    moq: "1 Unit",
+    container_capacity: "",
+    port_of_loading: "Mersin / Izmir Port, Turkey",
+    lead_time_days: "15 - 22 Business Days",
+    short_summary: "",
+    price: "Request FOB / CIF Quote",
     rich_description: "",
     technical_specs: [],
     additional_info: [],
@@ -504,12 +672,72 @@ export default function ProductClientPage({ initialProducts, initialCategories }
     structured_data: null,
   })
 
+  const handleAiEnrich = async () => {
+    if (!formData.name.trim()) {
+      toast({
+        title: "Product Name Required",
+        description: "Type a product name first so the AI engineer can generate specs & HS Code.",
+        variant: "destructive",
+      })
+      return
+    }
+    setAiEnriching(true)
+    try {
+      const siloObj = initialSilos.find((s) => s.id === formData.silo_id)
+      const res = await fetch("/api/admin/products/ai-enrich", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: formData.name,
+          siloSlug: siloObj?.slug || "agricultural-machinery",
+          rawNotes: formData.short_summary || formData.rich_description,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || "AI enrichment failed")
+      const e = json.enriched || {}
+      setFormData((prev) => ({
+        ...prev,
+        hs_code: e.hs_code || prev.hs_code,
+        moq: e.moq || prev.moq,
+        container_capacity: e.container_capacity || prev.container_capacity,
+        port_of_loading: e.port_of_loading || prev.port_of_loading,
+        lead_time_days: e.lead_time_days || prev.lead_time_days,
+        short_summary: e.short_summary || prev.short_summary,
+        rich_description: e.rich_description || prev.rich_description,
+        features: Array.isArray(e.features) && e.features.length > 0 ? e.features : prev.features,
+        technical_specs:
+          Array.isArray(e.technical_specs) && e.technical_specs.length > 0
+            ? e.technical_specs
+            : prev.technical_specs,
+        seo_info: {
+          primary_keyword: e.primary_keyword || prev.seo_info?.primary_keyword || "",
+          long_tail_keywords: e.long_tail_keywords || prev.seo_info?.long_tail_keywords || [],
+          meta_description: e.meta_description || prev.seo_info?.meta_description || "",
+          related_topics: e.related_topics || prev.seo_info?.related_topics || [],
+        },
+      }))
+      toast({
+        title: `AI Enriched (${json.modelUsed})`,
+        description: "8-digit HS Code, 40' HC capacity, technical specs, and SEO metadata populated.",
+      })
+    } catch (err: unknown) {
+      toast({
+        title: "AI Enrichment Notice",
+        description: err instanceof Error ? err.message : "Could not run AI enrichment",
+        variant: "destructive",
+      })
+    } finally {
+      setAiEnriching(false)
+    }
+  }
+
   const handleAddProduct = async () => {
     try {
-      if (!formData.name || !formData.category_id || !formData.manufacturer) {
+      if (!formData.name || !formData.category_id) {
         toast({
           title: "Validation Error",
-          description: "Please fill in all required fields (Name, Category, Manufacturer)",
+          description: "Please fill in Product Name and Category",
           variant: "destructive",
         })
         return
@@ -621,11 +849,11 @@ export default function ProductClientPage({ initialProducts, initialCategories }
     }
   }
 
-  const handleDeleteProduct = async (id: string) => {
+  const handleDeleteProduct = async (slugOrId: string) => {
     if (!confirm("Are you sure you want to delete this product?")) return
 
     try {
-      const response = await fetch(`/api/products/${id}`, {
+      const response = await fetch(`/api/products/${slugOrId}`, {
         method: "DELETE",
       })
 
@@ -688,8 +916,18 @@ export default function ProductClientPage({ initialProducts, initialCategories }
 
     setFormData({
       name: product.name,
+      silo_id: product.silo_id || "silo-agri-machinery",
       category_id: product.category_id || "",
-      manufacturer: product.manufacturer,
+      manufacturer: product.internal_manufacturer_name || product.manufacturer,
+      internal_manufacturer_name: product.internal_manufacturer_name || "",
+      public_brand_name: product.public_brand_name || "Azul Global Trade — Verified Turkish OEM",
+      hide_manufacturer: product.hide_manufacturer !== false,
+      hs_code: product.hs_code || "",
+      moq: product.moq || "1 Unit",
+      container_capacity: product.container_capacity || "",
+      port_of_loading: product.port_of_loading || "Mersin / Izmir Port, Turkey",
+      lead_time_days: product.lead_time_days || "15 - 22 Business Days",
+      short_summary: product.short_summary || "",
       price: product.price,
       rich_description: product.rich_description || "",
       technical_specs: technicalSpecsArray,
@@ -710,9 +948,19 @@ export default function ProductClientPage({ initialProducts, initialCategories }
   const resetForm = () => {
     setFormData({
       name: "",
+      silo_id: initialSilos[0]?.id || "silo-agri-machinery",
       category_id: "",
       manufacturer: "",
-      price: "",
+      internal_manufacturer_name: "",
+      public_brand_name: "Azul AgriTech — Verified Turkish OEM",
+      hide_manufacturer: true,
+      hs_code: "",
+      moq: "1 Unit",
+      container_capacity: "",
+      port_of_loading: "Mersin / Izmir Port, Turkey",
+      lead_time_days: "15 - 22 Business Days",
+      short_summary: "",
+      price: "Request FOB / CIF Quote",
       rich_description: "",
       technical_specs: [],
       additional_info: [],
@@ -876,6 +1124,9 @@ export default function ProductClientPage({ initialProducts, initialCategories }
                 updateImageArrayField={updateImageArrayField}
                 updateObjectArrayField={updateObjectArrayField}
                 categories={initialCategories}
+                silos={initialSilos}
+                onAiEnrich={handleAiEnrich}
+                aiEnriching={aiEnriching}
                 handleAddProduct={handleAddProduct}
                 handleEditProduct={handleEditProduct}
                 resetForm={resetForm}
@@ -1080,7 +1331,15 @@ export default function ProductClientPage({ initialProducts, initialCategories }
                   <TableCell className="text-slate-600">{product.views}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <Button variant="ghost" size="sm" title="View Product" className="hover:bg-blue-50">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        title="View Live SSR Product"
+                        className="hover:bg-blue-50"
+                        onClick={() =>
+                          window.open(`/en/${product.silo_slug || "agricultural-machinery"}/products/${product.slug}`, "_blank")
+                        }
+                      >
                         <Eye className="h-4 w-4 text-blue-600" />
                       </Button>
                       <Button
@@ -1097,7 +1356,7 @@ export default function ProductClientPage({ initialProducts, initialCategories }
                         size="sm"
                         title="Delete Product"
                         className="hover:bg-red-50"
-                        onClick={() => handleDeleteProduct(product.id)}
+                        onClick={() => handleDeleteProduct(product.slug)}
                       >
                         <Trash2 className="h-4 w-4 text-red-600" />
                       </Button>
@@ -1128,6 +1387,9 @@ export default function ProductClientPage({ initialProducts, initialCategories }
               updateImageArrayField={updateImageArrayField}
               updateObjectArrayField={updateObjectArrayField}
               categories={initialCategories}
+              silos={initialSilos}
+              onAiEnrich={handleAiEnrich}
+              aiEnriching={aiEnriching}
               handleAddProduct={handleAddProduct}
               handleEditProduct={handleEditProduct}
               resetForm={resetForm}

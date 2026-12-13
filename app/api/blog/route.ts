@@ -1,67 +1,65 @@
-import { type NextRequest, NextResponse } from "next/server"
-import { getBlogPosts, createBlogPost } from "@/lib/database"
+import { type NextRequest, NextResponse } from "next/server";
+import { getBlogPosts, createBlogPost, getBlogPostBySlug } from "@/lib/database";
+import { requireAdminApiAuth, getCurrentAdminSession } from "@/lib/auth";
+import { sanitizeRichHtml } from "@/lib/security";
+import { slugify } from "@/lib/utils";
+import { revalidatePath } from "next/cache";
 
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url)
-    const category = searchParams.get("category")
-    const search = searchParams.get("search")
-    const limit = searchParams.get("limit")
-    const excludeId = searchParams.get("excludeId")
+    const { searchParams } = new URL(request.url);
+    const category = searchParams.get("category") || undefined;
+    const siloSlug = searchParams.get("silo") || undefined;
+    const search = searchParams.get("search") || undefined;
+    const limit = searchParams.get("limit") ? parseInt(searchParams.get("limit")!, 10) : undefined;
+    const excludeId = searchParams.get("excludeId") || undefined;
 
-    const filters: { category?: string; search?: string; limit?: number; excludeId?: string } = {}
-    if (category) filters.category = category
-    if (search) filters.search = search
-    if (limit) filters.limit = parseInt(limit, 10)
-    if (excludeId) filters.excludeId = excludeId
+    const adminSession = await getCurrentAdminSession();
 
-    console.log("API: Fetching blog posts with filters:", filters)
-    const posts = await getBlogPosts(filters)
-    console.log("API: Blog posts fetched successfully:", posts.length)
+    const posts = await getBlogPosts({
+      siloSlug,
+      category,
+      search,
+      limit,
+      excludeId,
+      includeDrafts: Boolean(adminSession),
+    });
 
-    return NextResponse.json(posts)
+    return NextResponse.json(posts);
   } catch (error) {
-    console.error("API Error fetching blog posts:", error)
-    return NextResponse.json({ error: "Failed to fetch blog posts" }, { status: 500 })
+    console.error("API Error fetching blog posts:", error);
+    return NextResponse.json({ error: "Failed to fetch blog posts" }, { status: 500 });
   }
 }
 
-const generateSlug = (title: string) => {
-  return title
-    .toLowerCase()
-    .replace(/ /g, "-")
-    .replace(/[^\w-]+/g, "");
-};
-
 export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json()
-    console.log("API: Creating blog post with data:", body)
+  const auth = await requireAdminApiAuth(request);
+  if (!auth.ok) return auth.response;
 
-    // Validate required fields
-    if (!body.title || !body.content || !body.author || !body.category) {
-      console.error("API: Missing required fields")
-      return NextResponse.json({ error: "Missing required fields: title, content, author, category" }, { status: 400 })
+  try {
+    const body = await request.json();
+    if (!body.title || !body.content) {
+      return NextResponse.json({ error: "Missing required fields: title, content" }, { status: 400 });
     }
 
-    // Generate slug from title
-    const slug = generateSlug(body.title);
+    const baseSlug = slugify(String(body.slug || body.title));
+    let slug = baseSlug;
+    let counter = 2;
+    while (await getBlogPostBySlug(slug)) {
+      slug = `${baseSlug}-${counter++}`;
+    }
 
-    // Ensure status is set
-    const postData = {
+    const post = await createBlogPost({
       ...body,
       slug,
+      content: sanitizeRichHtml(body.content),
       status: body.status || "published",
-    }
+    });
 
-    console.log("API: Final blog post data:", postData)
-
-    const post = await createBlogPost(postData)
-    console.log("API: Blog post created successfully:", post)
-
-    return NextResponse.json(post, { status: 201 })
+    revalidatePath("/", "layout");
+    return NextResponse.json(post, { status: 201 });
   } catch (error) {
-    console.error("API Error creating blog post:", error)
-    return NextResponse.json({ error: "Failed to create blog post" }, { status: 500 })
+    console.error("API Error creating blog post:", error);
+    return NextResponse.json({ error: "Failed to create blog post" }, { status: 500 });
   }
 }

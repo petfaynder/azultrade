@@ -1,32 +1,62 @@
-import React from 'react';
+import React from "react";
+import { SITE_NAME, SITE_URL } from "@/lib/site-config";
+import { DEFAULT_COMPANY_SETTINGS } from "@/lib/seed-data";
 
 interface JsonLdProps {
-  data?: any;
+  data?: Record<string, unknown> | Array<Record<string, unknown>>;
 }
 
 const JsonLd: React.FC<JsonLdProps> = ({ data }) => {
-  const defaultStructuredData = {
+  const defaultGraph = {
     "@context": "https://schema.org",
-    "@type": "WebSite",
-    "url": "https://www.azultrade.com",
-    "name": "Azul Global Trade",
-    "potentialAction": {
-      "@type": "SearchAction",
-      "target": "https://www.azultrade.com/search?q={search_term_string}",
-      "query-input": "required name=search_term_string",
-    },
-    "mainEntityOfPage": {
-      "@type": "WebPage",
-      "@id": "https://www.azultrade.com"
-    }
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": `${SITE_URL}/#organization`,
+        name: SITE_NAME,
+        legalName: DEFAULT_COMPANY_SETTINGS.legalName,
+        url: SITE_URL,
+        logo: `${SITE_URL}/placeholder-logo.png`,
+        email: DEFAULT_COMPANY_SETTINGS.exportEmail,
+        telephone: DEFAULT_COMPANY_SETTINGS.phoneDisplay,
+        address: {
+          "@type": "PostalAddress",
+          addressLocality: "Istanbul",
+          addressCountry: "TR",
+        },
+        contactPoint: [
+          {
+            "@type": "ContactPoint",
+            telephone: DEFAULT_COMPANY_SETTINGS.phoneDisplay,
+            email: DEFAULT_COMPANY_SETTINGS.exportEmail,
+            contactType: "international sales",
+            areaServed: "Worldwide",
+            availableLanguage: ["en", "ar", "fr", "es", "ru", "tr"],
+          },
+        ],
+      },
+      {
+        "@type": "WebSite",
+        "@id": `${SITE_URL}/#website`,
+        url: SITE_URL,
+        name: SITE_NAME,
+        publisher: { "@id": `${SITE_URL}/#organization` },
+        inLanguage: ["en", "ar", "fr", "es", "ru"],
+        potentialAction: {
+          "@type": "SearchAction",
+          target: `${SITE_URL}/en/products?search={search_term_string}`,
+          "query-input": "required name=search_term_string",
+        },
+      },
+    ],
   };
 
-  const structuredData = data || defaultStructuredData;
+  const payload = data || defaultGraph;
 
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(payload) }}
     />
   );
 };

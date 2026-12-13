@@ -9,7 +9,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { Toaster } from '@/components/ui/toaster';
 import { ArrowLeft, Save, XCircle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { Product } from '@/lib/database'; // Assuming Product interface is exported from lib/database
+import type { Product } from '@/lib/database';
 
 // Define the expected JSON structure for a blog post
 interface BlogPostJson {

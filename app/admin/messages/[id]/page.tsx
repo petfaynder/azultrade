@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ArrowLeft, Mail, Phone, User, Clock, Hash, Trash2, Archive, CheckCircle } from "lucide-react"
 import { useToast } from "@/components/ui/use-toast"
-import { getMessageById, Message } from "@/lib/database"
+import type { Message } from "@/lib/database"
 
 export default function MessageDetailPage() {
   const router = useRouter()
@@ -26,10 +26,11 @@ export default function MessageDetailPage() {
       setLoading(true)
       setError(null)
       try {
-        const data = await getMessageById(id)
-        if (!data) {
+        const res = await fetch(`/api/admin/messages/${id}`)
+        if (!res.ok) {
           throw new Error("Message not found")
         }
+        const data = await res.json()
         setMessage(data)
       } catch (err: any) {
         setError(err.message)

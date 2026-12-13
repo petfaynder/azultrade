@@ -1,20 +1,22 @@
-import { getProducts, getCategories } from "@/lib/database"
+import { getProducts, getCategories, getSilos } from "@/lib/database"
 import ProductClientPage from "@/components/admin/products/ProductClientPage"
 import { Suspense } from "react"
- 
-export const dynamic = 'force-dynamic'
- 
- export default async function AdminProductsPage() {
-   // Fetch initial data on the server
-  // Her istekte veriyi yeniden çekmek için revalidate: 0 kullanıldı
-  const initialProducts = await getProducts()
-  const initialCategories = await getCategories()
+
+export const dynamic = "force-dynamic"
+
+export default async function AdminProductsPage() {
+  const [initialProducts, initialCategories, initialSilos] = await Promise.all([
+    getProducts({ includeInternalSecrets: true, includeInactive: true }),
+    getCategories(),
+    getSilos("en"),
+  ])
 
   return (
     <Suspense fallback={<div>Loading...</div>}>
-      <ProductClientPage 
-        initialProducts={initialProducts} 
-        initialCategories={initialCategories} 
+      <ProductClientPage
+        initialProducts={initialProducts}
+        initialCategories={initialCategories}
+        initialSilos={initialSilos}
       />
     </Suspense>
   )

@@ -1,45 +1,34 @@
-import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
-import { z } from 'zod';
+import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import { requireAdminApiAuth } from "@/lib/auth";
+import { prisma, isDatabaseConfigured } from "@/lib/db";
 
 const updateStatusSchema = z.object({
-  status: z.enum(['pending', 'processed', 'completed', 'cancelled']),
+  status: z.enum(["pending", "processed", "proforma_sent", "negotiating", "completed", "won", "cancelled", "archived"]),
 });
 
 export async function PATCH(
-  request: Request,
-  { params }: { params: { id: string } }
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
 ) {
-  const { id } = params;
+  const auth = await requireAdminApiAuth(request);
+  if (!auth.ok) return auth.response;
 
-  try {
-    const body = await request.json();
-    const validation = updateStatusSchema.safeParse(body);
-
-    if (!validation.success) {
-      return NextResponse.json({ error: validation.error.format() }, { status: 400 });
-    }
-
-    const { status } = validation.data;
-
-    const { data, error } = await supabase
-      .from('quotes')
-      .update({ status: status, updated_at: new Date().toISOString() })
-      .eq('id', id)
-      .select()
-      .single();
-
-    if (error) {
-      console.error('Error updating quote status:', error);
-      if (error.code === 'PGRST116') {
-        return NextResponse.json({ error: 'Quote not found.' }, { status: 404 });
-      }
-      return NextResponse.json({ error: 'Failed to update quote status.' }, { status: 500 });
-    }
-
-    return NextResponse.json(data);
-  } catch (error) {
-    console.error('API Error:', error);
-    return NextResponse.json({ error: 'An unexpected error occurred.' }, { status: 500 });
+  const { id } = await context.params;
+  const body = await request.json();
+  const validation = updateStatusSchema.safeParse(body);
+  if (!validation.success) {
+    return NextResponse.json({ error: validation.error.format() }, { status: 400 });
   }
+
+  if (!isDatabaseConfigured()) {
+    return NextResponse.json({ error: "Database not configured" }, { status: 503 });
+  }
+
+  const updated = await prisma.quote.update({
+    where: { id },
+    data: { status: validation.data.status },
+  });
+
+  return NextResponse.json(updated);
 }

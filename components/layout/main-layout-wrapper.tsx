@@ -1,19 +1,20 @@
-"use client"
+"use client";
 
-import { usePathname } from "next/navigation"
-import { Header } from "@/components/layout/header"
-import { Footer } from "@/components/layout/footer"
-import { PageTransitionWrapper } from "@/components/page-transition-wrapper"
+import { usePathname } from "next/navigation";
+import { Header } from "@/components/layout/header";
+import { Footer } from "@/components/layout/footer";
+import { RfqBasketDrawer } from "@/components/b2b/rfq-basket-drawer";
 
 export function MainLayoutWrapper({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname()
-  const isAdminPage = pathname.startsWith("/admin")
+  const pathname = usePathname() || "/";
+  const isChromeless = pathname.startsWith("/admin") || pathname === "/login";
 
   return (
     <>
-      {!isAdminPage && <Header />}
-      <PageTransitionWrapper>{children}</PageTransitionWrapper>
-      {!isAdminPage && <Footer />}
+      {!isChromeless && <Header />}
+      <main>{children}</main>
+      {!isChromeless && <RfqBasketDrawer />}
+      {!isChromeless && <Footer />}
     </>
-  )
+  );
 }

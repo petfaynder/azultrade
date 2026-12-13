@@ -1,64 +1,59 @@
-import { NextResponse } from 'next/server';
-import { z } from 'zod';
-import { supabaseAdmin } from '@/lib/supabase';
+import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import { prisma, isDatabaseConfigured } from "@/lib/db";
+import { checkRateLimit } from "@/lib/security";
 
-// Define the schema for the contact form data
 const contactFormSchema = z.object({
-  full_name: z.string().min(2, { message: "Full name must be at least 2 characters." }),
-  email: z.string().email({ message: "Invalid email address." }),
-  phone_number: z.string().optional(),
-  subject: z.string().min(5, { message: "Subject must be at least 5 characters." }),
-  message_content: z.string().min(10, { message: "Message must be at least 10 characters." }),
+  full_name: z.string().min(2).max(190),
+  email: z.string().email().max(190),
+  company_name: z.string().max(190).optional(),
+  country: z.string().max(120).optional(),
+  phone_number: z.string().max(64).optional(),
+  subject: z.string().min(4).max(250),
+  message_content: z.string().min(10).max(4000),
+  honeypot: z.string().max(0).optional(),
 });
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
+    const ip = request.headers.get("x-forwarded-for") || "local";
+    const rl = checkRateLimit(`contact:${ip}`, 5, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Too many messages. Retry in ${rl.retryAfterSec}s.` },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
-    
-    // Get IP address from request headers
-    const ip_address = request.headers.get('x-forwarded-for') ?? request.headers.get('x-real-ip') ?? 'Unknown';
+    if (body.honeypot) {
+      return NextResponse.json({ message: "Message received!" }, { status: 201 });
+    }
 
-    // Validate the request body against the schema
     const validation = contactFormSchema.safeParse(body);
-
     if (!validation.success) {
       return NextResponse.json({ errors: validation.error.flatten().fieldErrors }, { status: 400 });
     }
 
-    const { full_name, email, phone_number, subject, message_content } = validation.data;
-
-    if (!supabaseAdmin) {
-      return NextResponse.json({ error: 'Service role key not configured.' }, { status: 500 });
+    const d = validation.data;
+    if (isDatabaseConfigured()) {
+      const saved = await prisma.contactMessage.create({
+        data: {
+          fullName: d.full_name,
+          email: d.email,
+          companyName: d.company_name || null,
+          country: d.country || null,
+          phoneNumber: d.phone_number || null,
+          subject: d.subject,
+          messageContent: d.message_content,
+          ipAddress: ip.slice(0, 60),
+        },
+      });
+      return NextResponse.json({ message: "Message sent successfully!", data: saved }, { status: 201 });
     }
 
-    // Insert the data using the admin client to bypass RLS
-    const { data, error } = await supabaseAdmin
-      .from('messages')
-      .insert([
-        {
-          full_name,
-          email,
-          phone_number,
-          subject,
-          message_content,
-          ip_address
-        }
-      ])
-      .select()
-      .single();
-
-    if (error) {
-      console.error('Supabase insert error:', error);
-      return NextResponse.json({ error: 'Failed to save message.', details: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json({ message: 'Message sent successfully!', data }, { status: 201 });
-
-  } catch (error) {
-    console.error('API Error:', error);
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({ errors: error.flatten().fieldErrors }, { status: 400 });
-    }
-    return NextResponse.json({ error: 'An unexpected error occurred.' }, { status: 500 });
+    return NextResponse.json({ message: "Message received!" }, { status: 201 });
+  } catch {
+    return NextResponse.json({ error: "An unexpected error occurred." }, { status: 500 });
   }
 }

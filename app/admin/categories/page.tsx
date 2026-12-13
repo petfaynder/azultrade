@@ -11,7 +11,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Plus, Edit, Trash2, Search, Upload } from "lucide-react"
 import Link from "next/link"
 import { useToast } from "@/hooks/use-toast"
-import { updateCategory } from "@/lib/database" // Import updateCategory
 import type { Category } from "@/lib/database"
 import { DragDropContext, Droppable, Draggable, DropResult, DroppableProvided, DraggableProvided } from "@hello-pangea/dnd" // Using @hello-pangea/dnd for Next.js 13+ compatibility
 
@@ -206,7 +205,11 @@ export default function AdminCategoriesPage() {
       for (let i = 0; i < reorderedCategories.length; i++) {
         const category = reorderedCategories[i]
         if (category.order !== i) {
-          await updateCategory(category.id, { order: i })
+          await fetch(`/api/categories/${category.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ order: i }),
+          })
         }
       }
       toast({

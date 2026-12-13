@@ -1,0 +1,560 @@
+// ============================================================================
+// AZUL GLOBAL TRADE (https://www.azulglobaltrade.com)
+// Enterprise B2B Multi-Vertical Silo & Autonomous SEO / GEO Database Schema
+// PostgreSQL 16 + pgvector (Isolated & Dokploy Ready)
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ----------------------------------------------------------------------------
+// 1. ADMIN AUTHENTICATION, RBAC & SITE SETTINGS
+// ----------------------------------------------------------------------------
+
+enum AdminRole {
+  SUPER_ADMIN
+  EXPORT_MANAGER
+  SEO_EDITOR
+}
+
+model AdminUser {
+  id           String    @id @default(cuid())
+  email        String    @unique @db.VarChar(191)
+  passwordHash String    @db.VarChar(255)
+  name         String    @db.VarChar(150)
+  role         AdminRole @default(SUPER_ADMIN)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  lastLoginIp  String?   @db.VarChar(64)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([role, isActive])
+}
+
+model SiteSetting {
+  key       String   @id @db.VarChar(120)
+  group     String   @default("GENERAL") @db.VarChar(48)
+  value     String?  @db.Text
+  valueJson Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([group])
+}
+
+// ----------------------------------------------------------------------------
+// 2. MULTI-VERTICAL SILO HUBS & B2B PRODUCT CATALOG
+// ----------------------------------------------------------------------------
+
+model Silo {
+  id                  String   @id @default(cuid())
+  slug                String   @unique @db.VarChar(120) // e.g. "agricultural-machinery", "food-commodities"
+  name                String   @db.VarChar(180)
+  tagline             String?  @db.VarChar(255)
+  description         String?  @db.Text
+  heroImage           String?  @db.VarChar(500)
+  accentColor         String   @default("amber") @db.VarChar(32) // amber | emerald | cyan | slate
+  iconName            String   @default("Tractor") @db.VarChar(48)
+  priorityWeight      Int      @default(25) // Agricultural Machinery = 70, others = 10-15
+  isPrimaryLocomotive Boolean  @default(false)
+  isActive            Boolean  @default(true)
+  sortOrder           Int      @default(0)
+  defaultIncoterms    String[] @default(["FOB", "CIF", "EXW"])
+  certificationsList  String[] @default(["CE", "ISO 9001"])
+  seoTitle            String?  @db.VarChar(191)
+  seoDescription      String?  @db.VarChar(320)
+  pillarHtml          String?  @db.Text // Deep authority guide rendered on Silo landing page
+  faqJson             Json?    // [{ question, answer }]
+  translationsJson    Json?    // { ar: { name, tagline, description, seoTitle, seoDescription, pillarHtml, faqJson }, fr: ..., es: ..., ru: ... }
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  categories          Category[]
+  products            Product[]
+  blogPosts           BlogPost[]
+  countryTradeHubs    CountryTradeHub[]
+  seoKeywordTargets   SeoKeywordTarget[]
+
+  @@index([isActive, sortOrder])
+  @@index([priorityWeight])
+}
+
+model Category {
+  id               String     @id @default(cuid())
+  siloId           String
+  parentId         String?
+  slug             String     @unique @db.VarChar(150)
+  name             String     @db.VarChar(180)
+  description      String?    @db.Text
+  image            String?    @db.VarChar(500)
+  sortOrder        Int        @default(0)
+  isActive         Boolean    @default(true)
+  seoTitle         String?    @db.VarChar(191)
+  seoDescription   String?    @db.VarChar(320)
+  buyingGuideHtml  String?    @db.Text
+  faqJson          Json?
+  translationsJson Json?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  silo             Silo       @relation(fields: [siloId], references: [id], onDelete: Cascade)
+  parent           Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children         Category[] @relation("CategoryHierarchy")
+  products         Product[]
+
+  @@index([siloId, sortOrder])
+  @@index([parentId])
+}
+
+model Product {
+  id                       String   @id @default(cuid())
+  siloId                   String
+  categoryId               String?
+  slug                     String   @unique @db.VarChar(191)
+  skuCode                  String?  @unique @db.VarChar(64)
+  name                     String   @db.VarChar(255)
+
+  // Manufacturer Confidentiality Shield
+  internalManufacturerName String   @default("") @db.VarChar(255) // STRICTLY PRIVATE: Never rendered on storefront or leaked by AI
+  internalSupplierNotes    String?  @db.Text
+  publicBrandName          String   @default("Azul Global Trade — Verified Turkish OEM") @db.VarChar(191)
+  hideManufacturer         Boolean  @default(true)
+
+  // Commercial & B2B Export Specs
+  priceDisplay             String   @default("Request FOB / CIF Quote") @db.VarChar(100)
+  priceDisplayMode         String   @default("RFQ_ONLY") @db.VarChar(32) // RFQ_ONLY | FOB_RANGE | STARTING_AT
+  fobPriceMin              Decimal? @db.Decimal(12, 2)
+  fobPriceMax              Decimal? @db.Decimal(12, 2)
+  currency                 String   @default("USD") @db.VarChar(8)
+  hsCode                   String?  @db.VarChar(32) // Harmonized System / GTIP Code (e.g. 8436.10)
+  moq                      String   @default("1 Unit") @db.VarChar(120)
+  supplyAbility            String?  @db.VarChar(150) // e.g. "45 Units / Month"
+  leadTimeDays             String   @default("15 - 25 Business Days") @db.VarChar(120)
+  incoterms                String[] @default(["FOB Mersin", "FOB Izmir", "CIF", "EXW"])
+  portOfLoading            String   @default("Mersin / Izmir / Ambarli (Turkey)") @db.VarChar(180)
+  containerCapacity        String?  @db.VarChar(180) // e.g. "2 Units per 40ft High Cube"
+  countryOfOrigin          String   @default("Turkey") @db.VarChar(80)
+  certifications           String[] @default(["CE", "ISO 9001:2015"])
+  warrantyMonths           Int      @default(24)
+  oemAvailable             Boolean  @default(true)
+
+  // Content & Media
+  shortSummary             String?  @db.Text
+  richDescription          String   @default("") @db.Text
+  features                 String[] @default([])
+  technicalSpecsJson       Json     @default("[]") // [{ title: string, value: string }]
+  additionalInfoJson       Json     @default("[]") // [{ title: string, content: string }]
+  faqJson                  Json?    // [{ question: string, answer: string }]
+  imagesJson               Json     @default("[]") // [{ url: string, alt: string }]
+  videos                   String[] @default([])
+  pdfDocument              String?  @db.VarChar(500)
+  badge                    String?  @db.VarChar(64)
+
+  // Status, Visibility & SEO
+  status                   String   @default("active") @db.VarChar(24) // active | inactive | draft
+  isFeatured               Boolean  @default(false)
+  views                    Int      @default(0)
+  metaTitle                String?  @db.VarChar(191)
+  metaDescription          String?  @db.VarChar(320)
+  primaryKeyword           String?  @db.VarChar(191)
+  longTailKeywords         String[] @default([])
+  relatedTopics            String[] @default([])
+  structuredDataJson       Json?
+  translationsJson         Json?    // Localized { ar, fr, es, ru }
+  aiSeoStatus              String   @default("PENDING") @db.VarChar(32)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  silo                     Silo        @relation(fields: [siloId], references: [id], onDelete: Restrict)
+  category                 Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  quoteItems               QuoteItem[]
+
+  @@index([siloId, status, isFeatured])
+  @@index([categoryId, status])
+  @@index([views])
+}
+
+// ----------------------------------------------------------------------------
+// 3. PROGRAMMATIC COUNTRY × SILO TRADE HUBS & SILO-ISOLATED BLOG / GUIDES
+// ----------------------------------------------------------------------------
+
+model CountryTradeHub {
+  id                 String   @id @default(cuid())
+  siloId             String
+  countryCode        String   @db.VarChar(8)   // e.g. "KE", "DZ", "NG", "US", "SA", "UZ"
+  countryName        String   @db.VarChar(120) // e.g. "Kenya", "Algeria"
+  countrySlug        String   @db.VarChar(120) // e.g. "kenya", "algeria"
+  regionLabel        String   @default("Global") @db.VarChar(80) // East Africa | MENA | Europe | CIS | Americas
+  targetPorts        String[] @default([]) // e.g. ["Port of Mombasa"]
+  transitTimeDays    String   @default("14 - 22 Days Sea Freight") @db.VarChar(120)
+  preferredIncoterms String[] @default(["CIF", "FOB"])
+  title              String   @db.VarChar(220)
+  metaTitle          String?  @db.VarChar(191)
+  metaDescription    String?  @db.VarChar(320)
+  tldrSummary        String?  @db.Text // 60-word direct GEO answer
+  customsNotesHtml   String?  @db.Text
+  logisticsGuideHtml String?  @db.Text
+  faqJson            Json?
+  featuredProductIds String[] @default([])
+  translationsJson   Json?
+  status             String   @default("published") @db.VarChar(24)
+  views              Int      @default(0)
+  createdByCouncil   Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  silo               Silo     @relation(fields: [siloId], references: [id], onDelete: Cascade)
+
+  @@unique([siloId, countrySlug])
+  @@index([countrySlug, status])
+}
+
+model BlogPost {
+  id                 String   @id @default(cuid())
+  siloId             String?
+  slug               String   @unique @db.VarChar(191)
+  title              String   @db.VarChar(255)
+  metaTitle          String?  @db.VarChar(191)
+  metaDescription    String?  @db.VarChar(320)
+  focusKeyword       String?  @db.VarChar(191)
+  clusterKey         String   @default("general") @db.VarChar(120)
+  contentRole        String   @default("CLUSTER") @db.VarChar(32) // PILLAR | CLUSTER | COMPARISON | IMPORT_GUIDE
+  tldrSummary        String?  @db.Text // Direct 60-word technical answer for ChatGPT / Perplexity / Google AIO
+  excerpt            String   @default("") @db.Text
+  content            String   @db.Text
+  faqJson            Json?
+  author             String   @default("Azul Export Engineering Desk") @db.VarChar(150)
+  authorRole         String   @default("Senior International Trade & Machinery Specialist") @db.VarChar(150)
+  category           String   @default("Export Guides") @db.VarChar(120)
+  tags               String[] @default([])
+  image              String?  @db.VarChar(500)
+  featured           Boolean  @default(false)
+  views              Int      @default(0)
+  likes              Int      @default(0)
+  comments           Int      @default(0)
+  status             String   @default("published") @db.VarChar(24) // published | draft | in_review | archived
+  publishDate        DateTime @default(now())
+  readTime           String   @default("7 min read") @db.VarChar(40)
+  relatedProductsJson Json    @default("[]") // [{ id, name, slug, siloSlug }]
+  translationsJson   Json?
+  createdByCouncil   Boolean  @default(false)
+  criticScore        Decimal? @db.Decimal(4, 2)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  silo               Silo?    @relation(fields: [siloId], references: [id], onDelete: SetNull)
+
+  @@index([siloId, status, publishDate])
+  @@index([clusterKey, contentRole])
+  @@index([status, featured])
+}
+
+// ----------------------------------------------------------------------------
+// 4. B2B MULTI-ITEM RFQ (PROFORMA / QUOTE REQUESTS) & MESSAGES
+// ----------------------------------------------------------------------------
+
+model Quote {
+  id                  String      @id @default(cuid())
+  referenceCode       String      @unique @db.VarChar(32) // e.g. "RFQ-2026-8492"
+  customerName        String      @db.VarChar(191)
+  customerEmail       String      @db.VarChar(191)
+  companyName         String?     @db.VarChar(191)
+  companyWebsite      String?     @db.VarChar(255)
+  phoneNumber         String?     @db.VarChar(64)
+  whatsappNumber      String?     @db.VarChar(64)
+  destinationCountry  String?     @db.VarChar(120)
+  destinationPort     String?     @db.VarChar(150)
+  preferredIncoterm   String      @default("CIF") @db.VarChar(32) // FOB | CIF | CFR | EXW | DDP
+  containerPreference String?     @db.VarChar(64) // 20ft | 40ft HC | LCL
+  locale              String      @default("en") @db.VarChar(12)
+  message             String?     @db.Text
+  status              String      @default("pending") @db.VarChar(32) // pending | proforma_sent | negotiating | won | archived
+  adminNotes          String?     @db.Text
+  ipAddress           String?     @db.VarChar(64)
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  items               QuoteItem[]
+
+  @@index([status, createdAt])
+  @@index([destinationCountry])
+}
+
+model QuoteItem {
+  id          String   @id @default(cuid())
+  quoteId     String
+  productId   String?
+  productName String   @db.VarChar(255)
+  productSlug String?  @db.VarChar(191)
+  hsCode      String?  @db.VarChar(32)
+  quantity    Int      @default(1)
+  unit        String   @default("Units") @db.VarChar(32)
+  notes       String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  quote       Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([quoteId])
+  @@index([productId])
+}
+
+model ContactMessage {
+  id             String   @id @default(cuid())
+  fullName       String   @db.VarChar(191)
+  email          String   @db.VarChar(191)
+  companyName    String?  @db.VarChar(191)
+  country        String?  @db.VarChar(120)
+  phoneNumber    String?  @db.VarChar(64)
+  subject        String   @db.VarChar(255)
+  messageContent String   @db.Text
+  status         String   @default("Yeni") @db.VarChar(32) // Yeni | Okundu | Cevaplandı | Arşivlendi
+  ipAddress      String?  @db.VarChar(64)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model MediaAsset {
+  id        String   @id @default(cuid())
+  fileName  String   @db.VarChar(255)
+  url       String   @db.VarChar(500)
+  altText   String   @default("") @db.VarChar(255)
+  mimeType  String   @default("image/webp") @db.VarChar(80)
+  sizeBytes Int      @default(0)
+  siloSlug  String?  @db.VarChar(120)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// ----------------------------------------------------------------------------
+// 5. AUTONOMOUS B2B SEO, MULTI-GEO KEYWORD MINING, AI COUNCIL & 21-DAY ROLLBACK
+// ----------------------------------------------------------------------------
+
+model SeoKeywordTarget {
+  id                  String            @id @default(cuid())
+  siloId              String?
+  keyword             String            @db.VarChar(191)
+  normalizedKeyword   String            @db.VarChar(191)
+  targetLocale        String            @default("en") @db.VarChar(12) // en | ar | fr | es | ru
+  targetCountry       String            @default("GLOBAL") @db.VarChar(16) // US | GB | KE | DZ | NG | SA | UZ | GLOBAL
+  clusterKey          String            @default("agricultural-machinery") @db.VarChar(120)
+  tier                Int               @default(2) // 1: Head B2B Category, 2: Silo Subcategory/Machine, 3: Country/Spec Long-Tail
+  sourceTrack         String            @default("CATALOG_DRIVEN") @db.VarChar(32) // CATALOG_DRIVEN | COMPETITOR_GAP | GSC_DISCOVERY | COUNTRY_IMPORT_INTENT | GEO_PROMPT
+  intentType          String            @default("COMMERCIAL_B2B") @db.VarChar(32) // TRANSACTIONAL_RFQ | COMMERCIAL_B2B | TECHNICAL_GUIDE | IMPORT_LOGISTICS
+  serpPreferredType   String            @default("PRODUCT") @db.VarChar(32) // SILO | CATEGORY | PRODUCT | COUNTRY_HUB | BLOG
+  status              String            @default("ACTIVE") @db.VarChar(32) // ACTIVE | CANDIDATE | PAUSED | REJECTED_B2C
+  monthlySearchVolume Int               @default(0)
+  cpcUsd              Decimal?          @db.Decimal(10, 2)
+  keywordDifficulty   Int               @default(25)
+  opportunityScore    Decimal           @default(0) @db.Decimal(6, 2)
+  targetUrl           String?           @db.VarChar(255)
+  targetEntityType    String?           @db.VarChar(32)
+  targetEntityId      String?           @db.VarChar(64)
+  currentPosition     Decimal?          @db.Decimal(6, 2)
+  previousPosition    Decimal?          @db.Decimal(6, 2)
+  bestPosition        Decimal?          @db.Decimal(6, 2)
+  clicks28d           Int               @default(0)
+  impressions28d      Int               @default(0)
+  ctr28d              Decimal           @default(0) @db.Decimal(6, 4)
+  urlCooldownUntil    DateTime?
+  lastOptimizedAt     DateTime?
+  lastCheckedAt       DateTime?
+  notes               String?           @db.Text
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  silo                Silo?             @relation(fields: [siloId], references: [id], onDelete: SetNull)
+  snapshots           SeoRankSnapshot[]
+
+  @@unique([keyword, targetLocale, targetCountry])
+  @@index([siloId, status, opportunityScore])
+  @@index([clusterKey])
+}
+
+model SeoRankSnapshot {
+  id              String           @id @default(cuid())
+  keywordTargetId String
+  date            DateTime         @db.Date
+  position        Decimal?         @db.Decimal(6, 2)
+  url             String?          @db.VarChar(255)
+  source          String           @default("GSC") @db.VarChar(32) // GSC | DATAFORSEO | SERPBEAR
+  clicks          Int              @default(0)
+  impressions     Int              @default(0)
+  ctr             Decimal          @default(0) @db.Decimal(6, 4)
+  createdAt       DateTime         @default(now())
+
+  keywordTarget   SeoKeywordTarget @relation(fields: [keywordTargetId], references: [id], onDelete: Cascade)
+
+  @@unique([keywordTargetId, date, source])
+  @@index([date])
+}
+
+model SeoGscMetric {
+  id          String   @id @default(cuid())
+  date        DateTime @db.Date
+  pageUrl     String   @db.VarChar(255)
+  query       String   @db.VarChar(191)
+  country     String   @default("ALL") @db.VarChar(12)
+  clicks      Int      @default(0)
+  impressions Int      @default(0)
+  ctr         Decimal  @default(0) @db.Decimal(6, 4)
+  position    Decimal  @default(0) @db.Decimal(6, 2)
+  createdAt   DateTime @default(now())
+
+  @@unique([date, pageUrl, query, country])
+  @@index([date])
+  @@index([query])
+}
+
+model SeoAutonomousAction {
+  id                   String    @id @default(cuid())
+  siloSlug             String?   @db.VarChar(120)
+  locale               String    @default("en") @db.VarChar(12)
+  actionType           String    @db.VarChar(48) // META_CTR_FIX | PRODUCT_B2B_ENRICH | SILO_GUIDE_PUBLISH | COUNTRY_HUB_CREATE | INTERNAL_SILO_LINK | AUDIT_AUTO_REPAIR | MULTILINGUAL_LOCALIZE
+  targetEntityType     String    @db.VarChar(32) // SILO | CATEGORY | PRODUCT | BLOG | COUNTRY_HUB
+  targetEntityId       String?   @db.VarChar(64)
+  targetUrl            String    @db.VarChar(255)
+  keyword              String?   @db.VarChar(191)
+  templateKey          String?   @db.VarChar(64)
+  isWildcardExperiment Boolean   @default(false)
+  makerModel           String?   @db.VarChar(120)
+  criticModel          String?   @db.VarChar(120)
+  criticScore          Decimal?  @db.Decimal(4, 2)
+  rationale            String?   @db.Text
+  beforeJson           Json?
+  afterJson            Json?
+  baselinePosition     Decimal?  @db.Decimal(6, 2)
+  baselineClicks28d    Int       @default(0)
+  baselineCtr28d       Decimal   @default(0) @db.Decimal(6, 4)
+  evalPosition         Decimal?  @db.Decimal(6, 2)
+  evalClicks28d        Int?
+  evalCtr28d           Decimal?  @db.Decimal(6, 4)
+  evaluateAfter        DateTime
+  status               String    @default("APPLIED_OBSERVING") @db.VarChar(32) // APPLIED_OBSERVING | KEPT_WIN | KEPT_NEUTRAL | ROLLED_BACK | IN_REVIEW | FAILED
+  evaluatedAt          DateTime?
+  rolledBackAt         DateTime?
+  rollbackReason       String?   @db.Text
+  createdAt            DateTime  @default(now())
+
+  @@index([status, evaluateAfter])
+  @@index([siloSlug, createdAt])
+  @@index([targetUrl])
+}
+
+model SeoStrategyWeight {
+  id           String   @id @default(cuid())
+  strategyKey  String   @unique @db.VarChar(80)
+  label        String   @db.VarChar(150)
+  category     String   @default("B2B_PLAYBOOK") @db.VarChar(32)
+  weight       Decimal  @default(1.000) @db.Decimal(6, 3)
+  winCount     Int      @default(0)
+  lossCount    Int      @default(0)
+  neutralCount Int      @default(0)
+  isActive     Boolean  @default(true)
+  councilNote  String?  @db.Text
+  updatedAt    DateTime @updatedAt
+}
+
+model SeoSiteAuditRun {
+  id              String          @id @default(cuid())
+  triggerSource   String          @default("MANUAL") @db.VarChar(32)
+  pagesScanned    Int             @default(0)
+  overallScore    Int             @default(0)
+  metaScore       Int             @default(0)
+  contentScore    Int             @default(0)
+  b2bSpecsScore   Int             @default(0)
+  schemaScore     Int             @default(0)
+  siloIsolationScore Int          @default(0)
+  complianceScore Int             @default(0) // Checks zero supplier leaks & valid certificates
+  openIssuesCount Int             @default(0)
+  autoFixedCount  Int             @default(0)
+  summaryJson     Json?
+  createdAt       DateTime        @default(now())
+
+  issues          SeoAuditIssue[]
+
+  @@index([createdAt])
+}
+
+model SeoAuditIssue {
+  id          String          @id @default(cuid())
+  auditRunId  String
+  siloSlug    String?         @db.VarChar(120)
+  targetUrl   String          @db.VarChar(255)
+  entityType  String          @db.VarChar(32)
+  entityId    String?         @db.VarChar(64)
+  dimension   String          @db.VarChar(32) // META | CONTENT | B2B_SPECS | SCHEMA | SILO_ISOLATION | SUPPLIER_LEAK
+  issueCode   String          @db.VarChar(64)
+  severity    String          @default("WARNING") @db.VarChar(16)
+  message     String          @db.Text
+  status      String          @default("OPEN") @db.VarChar(24) // OPEN | AUTO_FIXED | IGNORED
+  beforeValue String?         @db.Text
+  fixedValue  String?         @db.Text
+  fixedAt     DateTime?
+  createdAt   DateTime        @default(now())
+
+  auditRun    SeoSiteAuditRun @relation(fields: [auditRunId], references: [id], onDelete: Cascade)
+
+  @@index([auditRunId, status])
+  @@index([severity, status])
+}
+
+model GeoVisibilityProbe {
+  id              String   @id @default(cuid())
+  siloSlug        String   @default("agricultural-machinery") @db.VarChar(120)
+  targetMarket    String   @default("Global") @db.VarChar(80)
+  promptText      String   @db.VarChar(300)
+  providerModel   String   @db.VarChar(120)
+  azulMentioned   Boolean  @default(false)
+  azulRank        Int?
+  competitorsJson Json?
+  responseSnippet String?  @db.Text
+  gapActionNeeded String?  @db.Text
+  createdAt       DateTime @default(now())
+
+  @@index([siloSlug, createdAt])
+}
+
+model SeoCouncilSession {
+  id                     String   @id @default(cuid())
+  sessionType            String   @db.VarChar(32) // DAILY_CRITIC | WEEKLY_DEBATE | MONTHLY_EXPORT_BOARD
+  siloSlug               String?  @db.VarChar(120)
+  topic                  String   @db.VarChar(255)
+  proposerModel          String   @db.VarChar(120)
+  criticModel            String   @db.VarChar(120)
+  judgeModel             String?  @db.VarChar(120)
+  proposerThesis         String   @db.Text
+  criticCounter          String   @db.Text
+  finalVerdict           String   @db.Text
+  criticScore            Decimal? @db.Decimal(4, 2)
+  approved               Boolean  @default(false)
+  strategicOverridesJson Json?
+  memoryLearned          String?  @db.Text
+  createdAt              DateTime @default(now())
+
+  @@index([sessionType, createdAt])
+}
+
+model SeoRunLog {
+  id           String    @id @default(cuid())
+  shiftType    String    @db.VarChar(32) // SEO_DAILY | SEO_WEEKLY | SEO_MONTHLY | MANUAL_RUN
+  status       String    @default("RUNNING") @db.VarChar(24) // RUNNING | COMPLETED | FAILED
+  startedAt    DateTime  @default(now())
+  finishedAt   DateTime?
+  durationMs   Int?
+  stepsJson    Json      @default("[]")
+  summaryText  String?   @db.Text
+  errorMessage String?   @db.Text
+
+  @@index([shiftType, startedAt])
+}

@@ -10,12 +10,12 @@ const nextConfig = {
       },
       {
         protocol: "https",
-        hostname: "woccow.com",
+        hostname: "www.azulglobaltrade.com",
         pathname: "/**",
       },
       {
         protocol: "https",
-        hostname: "umcjedqzstowaauftfba.supabase.co",
+        hostname: "azulglobaltrade.com",
         pathname: "/**",
       },
       {
@@ -30,12 +30,6 @@ const nextConfig = {
       },
     ],
   },
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
-  typescript: {
-    ignoreBuildErrors: true,
-  },
-}
+};
 
-export default nextConfig
+export default nextConfig;
