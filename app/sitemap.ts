@@ -34,6 +34,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/products", priority: 0.9, freq: "weekly" as const },
     { path: "/blog", priority: 0.85, freq: "daily" as const },
     { path: "/services", priority: 0.75, freq: "monthly" as const },
+    { path: "/services/global-market-access", priority: 0.72, freq: "monthly" as const },
+    { path: "/services/quality-assurance", priority: 0.72, freq: "monthly" as const },
+    { path: "/services/logistics-excellence", priority: 0.72, freq: "monthly" as const },
+    { path: "/services/export-documentation", priority: 0.72, freq: "monthly" as const },
+    { path: "/services/technical-support", priority: 0.72, freq: "monthly" as const },
+    { path: "/services/custom-solutions", priority: 0.72, freq: "monthly" as const },
     { path: "/about", priority: 0.7, freq: "monthly" as const },
     { path: "/contact", priority: 0.8, freq: "monthly" as const },
   ];

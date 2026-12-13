@@ -1,37 +1,37 @@
-"use client";
+"use client"
 
-import React from "react";
-import { Button } from "@/components/ui/button";
-import { useRfqCart } from "@/contexts/RfqContext";
-import { Check, Plus, Ship } from "lucide-react";
+import React from "react"
+import { Button } from "@/components/ui/button"
+import { useRfqCart } from "@/contexts/RfqContext"
+import { Check, Ship } from "lucide-react"
 
 interface AddToRfqButtonProps {
   product: {
-    id: string;
-    slug: string;
-    silo_slug: string;
-    name: string;
-    hs_code?: string | null;
-    moq?: string;
-    container_capacity?: string | null;
-    price?: string;
-    image?: string;
-  };
-  addLabel?: string;
-  addedLabel?: string;
-  size?: "sm" | "default" | "lg";
-  className?: string;
+    id: string
+    slug: string
+    silo_slug: string
+    name: string
+    hs_code?: string | null
+    moq?: string
+    container_capacity?: string | null
+    price?: string
+    image?: string
+  }
+  addLabel?: string
+  addedLabel?: string
+  size?: "sm" | "default" | "lg"
+  className?: string
 }
 
 export function AddToRfqButton({
   product,
-  addLabel = "+ Add to RFQ",
-  addedLabel = "In RFQ Container",
+  addLabel = "Request Quote",
+  addedLabel = "In Quote List",
   size = "default",
   className = "",
 }: AddToRfqButtonProps) {
-  const { addItem, hasItem, setDrawerOpen } = useRfqCart();
-  const inCart = hasItem(product.id);
+  const { addItem, hasItem, setDrawerOpen } = useRfqCart()
+  const inCart = hasItem(product.id)
 
   return (
     <Button
@@ -39,7 +39,7 @@ export function AddToRfqButton({
       size={size}
       onClick={() => {
         if (inCart) {
-          setDrawerOpen(true);
+          setDrawerOpen(true)
         } else {
           addItem({
             productId: product.id,
@@ -51,13 +51,13 @@ export function AddToRfqButton({
             containerCapacity: product.container_capacity,
             priceDisplay: product.price,
             image: product.image,
-          });
+          })
         }
       }}
       className={
         inCart
-          ? `bg-emerald-600 hover:bg-emerald-500 text-white font-semibold ${className}`
-          : `bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold ${className}`
+          ? `bg-green-600 hover:bg-green-700 text-white font-medium ${className}`
+          : `bg-blue-600 hover:bg-blue-700 text-white font-medium ${className}`
       }
     >
       {inCart ? (
@@ -72,5 +72,5 @@ export function AddToRfqButton({
         </>
       )}
     </Button>
-  );
+  )
 }

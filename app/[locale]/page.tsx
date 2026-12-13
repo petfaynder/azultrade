@@ -1,27 +1,16 @@
-import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import {
-  ArrowRight,
-  Ship,
-  ShieldCheck,
-  Tractor,
-  Wheat,
-  Factory,
-  HardHat,
-  Anchor,
-  FileCode2,
-  CheckCircle2,
-  MessageCircle,
-  BookOpen,
-} from "lucide-react";
-import {
-  getBlogPosts,
-  getCompanySettings,
-  getCountryTradeHubs,
-  getProducts,
-  getSilos,
-} from "@/lib/database";
+import type { Metadata } from "next"
+import { notFound } from "next/navigation"
+import Link from "next/link"
+import Image from "next/image"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
+import { ArrowRight, Globe, Users, Award, TrendingUp, Eye, Heart, CalendarDays } from "lucide-react"
+import { getProducts, getBlogPosts } from "@/lib/database"
+import { FadeInSection } from "@/components/fade-in-section"
+import { stripHtmlToText } from "@/lib/security"
+import JsonLd from "@/components/seo/JsonLd"
 import {
   buildHreflangAlternates,
   isValidLocale,
@@ -29,27 +18,21 @@ import {
   SITE_NAME,
   SITE_URL,
   type SupportedLocale,
-} from "@/lib/site-config";
-import { getUiDictionary } from "@/lib/i18n";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { B2bProductCard } from "@/components/b2b/b2b-product-card";
-import JsonLd from "@/components/seo/JsonLd";
+} from "@/lib/site-config"
 
-export const revalidate = 3600;
+export const revalidate = 3600
 
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ locale: string }>;
+  params: Promise<{ locale: string }>
 }): Promise<Metadata> {
-  const { locale } = await params;
-  const loc: SupportedLocale = isValidLocale(locale) ? locale : "en";
-  const dict = getUiDictionary(loc);
-  const alternates = buildHreflangAlternates("/");
-
-  const title = `${SITE_NAME} — ${dict.heroTitleHighlight} (${LOCALE_META[loc].label})`;
-  const description = dict.heroSubtitle;
+  const { locale } = await params
+  const loc: SupportedLocale = isValidLocale(locale) ? locale : "en"
+  const alternates = buildHreflangAlternates("/")
+  const title = "Azul Global Trade - Connecting Global Markets"
+  const description =
+    "Discover premium industrial equipment, machinery, and products from trusted manufacturers worldwide. Your gateway to international trade and business growth."
 
   return {
     title,
@@ -66,451 +49,597 @@ export async function generateMetadata({
       locale: LOCALE_META[loc].ogLocale,
       type: "website",
     },
-  };
+  }
 }
 
-function SiloIcon({ name }: { name: string }) {
-  if (name === "Wheat") return <Wheat className="h-6 w-6" />;
-  if (name === "Factory") return <Factory className="h-6 w-6" />;
-  if (name === "HardHat") return <HardHat className="h-6 w-6" />;
-  return <Tractor className="h-6 w-6" />;
-}
-
-export default async function LocalizedHomePage({
+export default async function HomePage({
   params,
 }: {
-  params: Promise<{ locale: string }>;
+  params: Promise<{ locale: string }>
 }) {
-  const { locale } = await params;
-  if (!isValidLocale(locale)) notFound();
+  const { locale } = await params
+  if (!isValidLocale(locale)) notFound()
 
-  const dict = getUiDictionary(locale);
-  const [company, silos, agriFeatured, allProducts, countryHubs, latestGuides] = await Promise.all([
-    getCompanySettings(),
-    getSilos(locale),
-    getProducts({ siloSlug: "agricultural-machinery", limit: 3, locale }),
-    getProducts({ limit: 6, locale }),
-    getCountryTradeHubs({ siloSlug: "agricultural-machinery" }),
+  const [featuredRaw, allRaw, latestBlogPosts] = await Promise.all([
+    getProducts({ is_featured: true, limit: 3, locale }),
+    getProducts({ limit: 3, locale }),
     getBlogPosts({ limit: 3, locale }),
-  ]);
+  ])
 
-  const showcaseProducts =
-    agriFeatured.length >= 3
-      ? [...agriFeatured, ...allProducts.filter((p) => p.silo_slug !== "agricultural-machinery").slice(0, 3)]
-      : allProducts.slice(0, 6);
+  const featuredProducts = featuredRaw.length > 0 ? featuredRaw.slice(0, 3) : allRaw.slice(0, 3)
 
-  const whatsappUrl = `https://wa.me/${company.whatsappE164}?text=${encodeURIComponent(
-    "Hello Azul Global Trade Export Engineering Desk, we would like to request a 40ft container FOB/CIF proforma quotation."
-  )}`;
-
-  const itemListSchema = {
+  const orgSchema = {
     "@context": "https://schema.org",
-    "@type": "ItemList",
-    name: "Azul Global Trade Specialist Export Verticals",
-    itemListElement: silos.map((s, idx) => ({
-      "@type": "ListItem",
-      position: idx + 1,
-      name: s.name,
-      url: `${SITE_URL}/${locale}/${s.slug}`,
-      description: s.description,
-    })),
-  };
+    "@type": "Organization",
+    name: SITE_NAME,
+    url: `${SITE_URL}/${locale}`,
+    description:
+      "Leading Turkish export company connecting premium manufacturers with global markets across 50+ countries worldwide.",
+  }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <JsonLd data={itemListSchema} />
+    <div className="min-h-screen">
+      <JsonLd data={orgSchema} />
 
-      {/* 1. INDUSTRIAL B2B HERO */}
-      <section className="relative bg-slate-950 text-white overflow-hidden border-b border-slate-800">
-        <div
-          className="absolute inset-0 opacity-20 pointer-events-none"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 20% 20%, rgba(245, 158, 11, 0.35), transparent 45%), radial-gradient(circle at 80% 70%, rgba(6, 182, 212, 0.25), transparent 45%)",
-          }}
-        />
-        <div className="relative container mx-auto px-4 py-16 lg:py-24">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-mono uppercase tracking-wider">
-                <Ship className="h-3.5 w-3.5" />
-                <span>{dict.heroBadge}</span>
-              </div>
-
-              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.1]">
-                {dict.heroTitlePart1}{" "}
-                <span className="text-amber-400">{dict.heroTitleHighlight}</span>{" "}
-                <span className="block text-slate-200 text-2xl sm:text-4xl mt-3 font-bold">
-                  {dict.heroTitlePart2}
-                </span>
-              </h1>
-
-              <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl">
-                {dict.heroSubtitle}
-              </p>
-
-              <div className="flex flex-col sm:flex-row gap-3.5 pt-2">
-                <Link
-                  href={`/${locale}/agricultural-machinery`}
-                  className="inline-flex items-center justify-center rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold px-6 py-4 text-base shadow-lg shadow-amber-500/20 transition-colors"
-                >
-                  <Tractor className="h-5 w-5 mr-2" />
-                  {dict.ctaExploreAgri}
-                  <ArrowRight className="h-5 w-5 ml-2" />
-                </Link>
-                <a
-                  href={whatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900/90 hover:bg-slate-800 text-white font-semibold px-6 py-4 text-base transition-colors"
-                >
-                  <MessageCircle className="h-5 w-5 mr-2 text-emerald-400" />
-                  {dict.ctaBuildContainerRfq}
-                </a>
-              </div>
-
-              {/* Verified Trade Metrics */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6 border-t border-slate-800/80">
-                <div>
-                  <div className="text-2xl font-black font-mono text-amber-400">
-                    {company.countriesServedCount}
-                  </div>
-                  <div className="text-xs text-slate-400 mt-0.5">{dict.statCountries}</div>
-                </div>
-                <div>
-                  <div className="text-2xl font-black font-mono text-white">
-                    {company.verifiedFactoriesCount}
-                  </div>
-                  <div className="text-xs text-slate-400 mt-0.5">{dict.statFactories}</div>
-                </div>
-                <div>
-                  <div className="text-2xl font-black font-mono text-emerald-400">
-                    {company.containerLoadingsAccuracy}
-                  </div>
-                  <div className="text-xs text-slate-400 mt-0.5">{dict.statCertifications}</div>
-                </div>
-                <div>
-                  <div className="text-xl font-black font-mono text-cyan-400">FOB / CIF</div>
-                  <div className="text-xs text-slate-400 mt-0.5">{dict.statTransit}</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Column: Live Container Consolidation Blueprint Card */}
-            <div className="lg:col-span-5">
-              <div className="rounded-2xl bg-slate-900/95 border border-slate-800 p-6 shadow-2xl space-y-5">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-                  <div>
-                    <div className="text-[11px] font-mono uppercase text-amber-400">
-                      40&apos; High Cube SKD Consolidation Blueprint
-                    </div>
-                    <h2 className="text-lg font-bold text-white mt-0.5">
-                      Sample Mixed Dealership Container
-                    </h2>
-                  </div>
-                  <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono">
-                    1 × Bill of Lading
+      {/* Hero Section */}
+      <FadeInSection>
+        <section className="relative bg-gradient-to-br from-blue-900 via-blue-800 to-slate-900 text-white overflow-hidden">
+          <div className="absolute inset-0 bg-black/20" />
+          <div className="relative container mx-auto px-4 py-20 lg:py-32">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+              {/* Hero Content */}
+              <div className="space-y-8">
+                <div className="space-y-4">
+                  <Badge variant="secondary" className="bg-blue-100 text-blue-800 px-4 py-2">
+                    Global Trade Solutions
                   </Badge>
-                </div>
-
-                <div className="space-y-3 text-sm">
-                  <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between">
-                    <div>
-                      <div className="font-semibold text-white">1 × 12m³ Twin-Auger TMR Mixer</div>
-                      <div className="text-xs font-mono text-slate-400">HS 8436.10 · SKD Cradle</div>
-                    </div>
-                    <span className="font-mono text-xs text-amber-300">52% Vol</span>
-                  </div>
-                  <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between">
-                    <div>
-                      <div className="font-semibold text-white">3 × 28-Blade Boron Disc Harrows</div>
-                      <div className="text-xs font-mono text-slate-400">HS 8432.21 · Stacked Frames</div>
-                    </div>
-                    <span className="font-mono text-xs text-amber-300">34% Vol</span>
-                  </div>
-                  <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between">
-                    <div>
-                      <div className="font-semibold text-white">1-Year OEM Fast-Wear Spare Parts Kit</div>
-                      <div className="text-xs font-mono text-slate-400">Hardox Knives, Seals & PTO Bolts</div>
-                    </div>
-                    <span className="font-mono text-xs text-emerald-400">14% Vol</span>
-                  </div>
-                </div>
-
-                <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-3.5 text-xs text-amber-200 space-y-1.5">
-                  <div className="font-bold flex items-center gap-1.5 text-amber-300">
-                    <ShieldCheck className="h-4 w-4" />
-                    Single Exporter Dossier Advantage
-                  </div>
-                  <p className="text-slate-300 leading-relaxed">
-                    Instead of paying 3 separate Turkish factories, 3 customs broker fees, and LCL freight penalties, you receive one EUR.1 / Certificate of Origin, unified SGS/PVoC inspection, and 100% container cube utilization.
+                  <h1 className="text-4xl lg:text-6xl font-bold leading-tight">
+                    Connecting
+                    <span className="text-blue-400"> Global Markets</span>
+                    <br />
+                    with Quality Products
+                  </h1>
+                  <p className="text-xl text-blue-100 leading-relaxed max-w-2xl">
+                    Discover premium industrial equipment, machinery, and products from trusted manufacturers worldwide.
+                    Your gateway to international trade and business growth.
                   </p>
                 </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
 
-      {/* 2. MULTI-VERTICAL ISOLATED SILO HUBS (AGRICULTURAL MACHINERY = PRIMARY LOCOMOTIVE) */}
-      <section className="py-16 lg:py-20 bg-white border-b border-slate-200">
-        <div className="container mx-auto px-4">
-          <div className="max-w-3xl mb-12">
-            <div className="text-xs font-mono uppercase tracking-widest text-amber-600 font-bold mb-2">
-              {dict.verticalsSectionBadge}
-            </div>
-            <h2 className="text-3xl lg:text-4xl font-extrabold text-slate-900 tracking-tight">
-              {dict.verticalsSectionTitle}
-            </h2>
-            <p className="text-slate-600 mt-3 text-base leading-relaxed">
-              {dict.verticalsSectionDesc}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {silos.map((silo) => {
-              const isPrimary = silo.isPrimaryLocomotive;
-              return (
-                <Link
-                  key={silo.slug}
-                  href={`/${locale}/${silo.slug}`}
-                  className={
-                    isPrimary
-                      ? "lg:col-span-12 group rounded-2xl bg-slate-950 text-white p-8 border-2 border-amber-500/70 hover:border-amber-400 shadow-xl transition-all"
-                      : "lg:col-span-4 group rounded-2xl bg-slate-50 hover:bg-white p-6 border border-slate-200 hover:border-slate-900 hover:shadow-lg transition-all flex flex-col justify-between"
-                  }
-                >
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div
-                        className={
-                          isPrimary
-                            ? "w-12 h-12 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center"
-                            : "w-11 h-11 rounded-xl bg-slate-900 text-amber-400 flex items-center justify-center"
-                        }
-                      >
-                        <SiloIcon name={silo.iconName} />
-                      </div>
-                      {isPrimary ? (
-                        <Badge className="bg-amber-500 text-slate-950 font-extrabold uppercase font-mono text-xs">
-                          ★ {dict.locomotiveBadge}
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="font-mono text-xs border-slate-300 text-slate-600">
-                          {silo.certificationsList[0]}
-                        </Badge>
-                      )}
-                    </div>
-
-                    <div>
-                      <h3
-                        className={
-                          isPrimary
-                            ? "text-2xl sm:text-3xl font-extrabold text-white group-hover:text-amber-400 transition-colors"
-                            : "text-xl font-bold text-slate-900 group-hover:text-amber-600 transition-colors"
-                        }
-                      >
-                        {silo.name}
-                      </h3>
-                      <p
-                        className={
-                          isPrimary
-                            ? "text-amber-300 font-medium text-sm sm:text-base mt-1"
-                            : "text-slate-700 font-medium text-xs mt-1"
-                        }
-                      >
-                        {silo.tagline}
-                      </p>
-                    </div>
-
-                    <p
-                      className={
-                        isPrimary
-                          ? "text-slate-300 text-sm sm:text-base max-w-4xl leading-relaxed"
-                          : "text-slate-600 text-sm leading-relaxed"
-                      }
+                <div className="flex flex-col sm:flex-row gap-4">
+                  <Link href={`/${locale}/products`}>
+                    <Button size="lg" className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 text-lg w-full">
+                      Explore Products
+                      <ArrowRight className="ml-2 h-5 w-5" />
+                    </Button>
+                  </Link>
+                  <Link href={`/${locale}/contact`}>
+                    <Button
+                      size="lg"
+                      variant="outline"
+                      className="border-white text-white hover:bg-white hover:text-blue-900 px-8 py-4 text-lg w-full bg-transparent"
                     >
-                      {silo.description}
-                    </p>
+                      Contact Sales
+                    </Button>
+                  </Link>
+                </div>
 
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {silo.defaultIncoterms.slice(0, 3).map((inc) => (
-                        <span
-                          key={inc}
-                          className={
-                            isPrimary
-                              ? "text-xs font-mono px-2.5 py-1 rounded bg-slate-900 text-slate-300 border border-slate-800"
-                              : "text-[11px] font-mono px-2 py-0.5 rounded bg-white text-slate-600 border border-slate-200"
-                          }
-                        >
-                          {inc}
-                        </span>
-                      ))}
-                    </div>
+                {/* Stats */}
+                <div className="grid grid-cols-3 gap-8 pt-8">
+                  <div className="text-center">
+                    <div className="text-3xl font-bold text-blue-400">500+</div>
+                    <div className="text-blue-100">Products</div>
                   </div>
-
-                  <div
-                    className={
-                      isPrimary
-                        ? "mt-6 pt-5 border-t border-slate-800 flex items-center justify-between text-amber-400 font-bold text-sm"
-                        : "mt-6 pt-4 border-t border-slate-200/80 flex items-center justify-between text-slate-900 font-semibold text-sm"
-                    }
-                  >
-                    <span>{dict.exploreVerticalBtn}</span>
-                    <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+                  <div className="text-center">
+                    <div className="text-3xl font-bold text-blue-400">50+</div>
+                    <div className="text-blue-100">Countries</div>
                   </div>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* 3. CONTAINER-READY B2B MACHINERY & EXPORT LOTS */}
-      <section className="py-16 lg:py-20 bg-slate-50">
-        <div className="container mx-auto px-4">
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
-            <div>
-              <div className="text-xs font-mono uppercase tracking-widest text-amber-600 font-bold mb-1.5">
-                VERIFIED HS CODES & 40&apos; HC LOADING SPECS
+                  <div className="text-center">
+                    <div className="text-3xl font-bold text-blue-400">1000+</div>
+                    <div className="text-blue-100">Happy Clients</div>
+                  </div>
+                </div>
               </div>
-              <h2 className="text-3xl font-extrabold text-slate-900">{dict.featuredAgriTitle}</h2>
-              <p className="text-slate-600 mt-2 max-w-2xl text-sm sm:text-base">
-                {dict.featuredAgriDesc}
+
+              {/* Hero Image */}
+              <Card className="bg-white/10 backdrop-blur-sm border-white/20">
+                <CardContent className="p-8">
+                  <div className="aspect-square bg-gradient-to-br from-blue-400 to-blue-600 rounded-2xl flex items-center justify-center">
+                    <Image
+                      src="/heroplaceholder.png"
+                      alt="Global Trade"
+                      width={500}
+                      height={500}
+                      className="w-full h-full object-cover rounded-2xl opacity-90"
+                      priority
+                    />
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </section>
+      </FadeInSection>
+
+      {/* Features Section */}
+      <FadeInSection delay={0.2}>
+        <section className="py-20 bg-white">
+          <div className="container mx-auto px-4">
+            <div className="text-center mb-16">
+              <h2 className="text-3xl lg:text-4xl font-bold text-slate-900 mb-4">Why Choose Azul Global Trade?</h2>
+              <p className="text-xl text-slate-600 max-w-3xl mx-auto">
+                We connect businesses worldwide with premium products and reliable trading solutions
               </p>
             </div>
-            <Link
-              href={`/${locale}/products`}
-              className="inline-flex items-center gap-2 text-sm font-bold text-slate-900 hover:text-amber-600"
-            >
-              <span>View Full Multi-Silo Catalog</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {showcaseProducts.map((product) => (
-              <B2bProductCard key={product.id} product={product} locale={locale} />
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 4. REGIONAL SEA-FREIGHT, TIR & CUSTOMS CORRIDORS (PROGRAMMATIC COUNTRY HUBS) */}
-      {countryHubs.length > 0 && (
-        <section className="py-16 bg-slate-950 text-white border-y border-slate-800">
-          <div className="container mx-auto px-4">
-            <div className="max-w-3xl mb-10">
-              <div className="text-xs font-mono uppercase tracking-widest text-cyan-400 font-bold mb-2">
-                COUNTRY-SPECIFIC CUSTOMS, PVoC & FREIGHT GUIDES
-              </div>
-              <h2 className="text-3xl font-extrabold">{dict.countryHubsTitle}</h2>
-              <p className="text-slate-400 mt-2 text-sm sm:text-base">{dict.countryHubsDesc}</p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {countryHubs.map((hub) => (
-                <Link
-                  key={hub.id}
-                  href={`/${locale}/${hub.silo_slug}/export-to/${hub.country_slug}`}
-                  className="group rounded-xl bg-slate-900 border border-slate-800 hover:border-amber-500/70 p-6 transition-all flex flex-col justify-between space-y-4"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <Badge className="bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-mono text-xs">
-                        {hub.region_label}
-                      </Badge>
-                      <span className="text-xs font-mono text-amber-400">
-                        {hub.preferred_incoterms[0]}
-                      </span>
-                    </div>
-                    <h3 className="text-lg font-bold text-white group-hover:text-amber-400 transition-colors">
-                      {hub.title}
-                    </h3>
-                    <p className="text-xs font-mono text-emerald-400 flex items-center gap-1.5">
-                      <Anchor className="h-3.5 w-3.5" />
-                      {hub.transit_time_days}
-                    </p>
-                    <p className="text-sm text-slate-400 line-clamp-3 leading-relaxed">
-                      {hub.tldr_summary}
-                    </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+              <Card className="text-center p-8 hover:shadow-lg transition-shadow">
+                <CardContent className="space-y-4">
+                  <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto">
+                    <Globe className="h-8 w-8 text-blue-600" />
                   </div>
-                  <div className="pt-3 border-t border-slate-800 flex items-center justify-between text-xs font-semibold text-amber-300">
-                    <span>Read Customs & Container Guide</span>
-                    <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+                  <h3 className="text-xl font-semibold text-slate-900">Global Network</h3>
+                  <p className="text-slate-600">Access to manufacturers and suppliers from over 50 countries worldwide</p>
+                </CardContent>
+              </Card>
+
+              <Card className="text-center p-8 hover:shadow-lg transition-shadow">
+                <CardContent className="space-y-4">
+                  <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
+                    <Award className="h-8 w-8 text-green-600" />
                   </div>
-                </Link>
-              ))}
+                  <h3 className="text-xl font-semibold text-slate-900">Quality Assured</h3>
+                  <p className="text-slate-600">All products are verified and meet international quality standards</p>
+                </CardContent>
+              </Card>
+
+              <Card className="text-center p-8 hover:shadow-lg transition-shadow">
+                <CardContent className="space-y-4">
+                  <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto">
+                    <Users className="h-8 w-8 text-purple-600" />
+                  </div>
+                  <h3 className="text-xl font-semibold text-slate-900">Expert Support</h3>
+                  <p className="text-slate-600">Dedicated trade specialists to guide you through every step</p>
+                </CardContent>
+              </Card>
+
+              <Card className="text-center p-8 hover:shadow-lg transition-shadow">
+                <CardContent className="space-y-4">
+                  <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto">
+                    <TrendingUp className="h-8 w-8 text-orange-600" />
+                  </div>
+                  <h3 className="text-xl font-semibold text-slate-900">Growth Focused</h3>
+                  <p className="text-slate-600">Solutions designed to scale with your business needs</p>
+                </CardContent>
+              </Card>
             </div>
           </div>
         </section>
-      )}
+      </FadeInSection>
 
-      {/* 5. SILO-ISOLATED ENGINEERING & PROCUREMENT BENCHMARKS */}
-      {latestGuides.length > 0 && (
-        <section className="py-16 lg:py-20 bg-white">
+      {/* Partners Section */}
+      <FadeInSection delay={0.4}>
+        <section className="relative bg-gradient-to-br from-blue-900 via-blue-800 to-slate-900 text-white overflow-hidden py-20">
+          <div className="absolute inset-0 bg-black/20" />
+          <div className="relative container mx-auto px-4 text-center">
+            <h2 className="text-3xl lg:text-4xl font-bold mb-12">Our Trusted Partners</h2>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-8 items-center justify-center">
+              <Image src="/partners/GlobalCargo.svg" alt="GlobalCargo Logo" width={150} height={60} className="h-12 w-auto mx-auto opacity-80 hover:opacity-100 transition-opacity" />
+              <Image src="/partners/TradeNet.svg" alt="TradeNet Logo" width={150} height={60} className="h-12 w-auto mx-auto opacity-80 hover:opacity-100 transition-opacity" />
+              <Image src="/partners/SeaLane.svg" alt="SeaLane Logo" width={150} height={60} className="h-12 w-auto mx-auto opacity-80 hover:opacity-100 transition-opacity" />
+              <Image src="/partners/AirWay.svg" alt="AirWay Logo" width={150} height={60} className="h-12 w-auto mx-auto opacity-80 hover:opacity-100 transition-opacity" />
+              <Image src="/partners/TerraLogistics.svg" alt="TerraLogistics Logo" width={150} height={60} className="h-12 w-auto mx-auto opacity-80 hover:opacity-100 transition-opacity" />
+            </div>
+          </div>
+        </section>
+      </FadeInSection>
+
+      {/* Featured Products Section */}
+      <FadeInSection delay={0.6}>
+        <section className="py-20 bg-slate-50">
           <div className="container mx-auto px-4">
-            <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
-              <div>
-                <div className="text-xs font-mono uppercase tracking-widest text-amber-600 font-bold mb-1.5">
-                  B2B ENGINEERING & TCO ANALYSIS
-                </div>
-                <h2 className="text-3xl font-extrabold text-slate-900">{dict.guidesSectionTitle}</h2>
-                <p className="text-slate-600 mt-2 max-w-2xl text-sm sm:text-base">
-                  {dict.guidesSectionDesc}
-                </p>
-              </div>
-              <Link
-                href={`/${locale}/blog`}
-                className="inline-flex items-center gap-2 text-sm font-bold text-slate-900 hover:text-amber-600"
-              >
-                <span>All Engineering Guides</span>
-                <ArrowRight className="h-4 w-4" />
+            <div className="text-center mb-16">
+              <h2 className="text-3xl lg:text-4xl font-bold text-slate-900 mb-4">Featured Products</h2>
+              <p className="text-xl text-slate-600 max-w-3xl mx-auto">
+                Discover our most popular and high-quality products from trusted manufacturers
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {featuredProducts.map((product) => {
+                const summaryText = product.short_summary || stripHtmlToText(product.rich_description || "")
+                return (
+                  <Card key={product.id} className="group hover:shadow-xl transition-all duration-300 overflow-hidden">
+                    <CardContent className="p-0">
+                      <div className="relative">
+                        <Link href={`/${locale}/products/${product.slug}`}>
+                          <div className="aspect-square bg-slate-100 overflow-hidden">
+                            {product.images.length > 0 ? (
+                              <Image
+                                src={product.images[0].url || "/placeholder.jpg"}
+                                alt={product.name}
+                                width={400}
+                                height={400}
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-slate-400">
+                                <div className="text-center">
+                                  <div className="text-4xl mb-2">📦</div>
+                                  <div>No Image</div>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </Link>
+                        {product.badge && (
+                          <Badge className="absolute top-4 left-4 bg-blue-600 text-white">{product.badge}</Badge>
+                        )}
+                        <div className="absolute top-4 right-4 flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            <Heart className="h-4 w-4" />
+                          </Button>
+                          <Link href={`/${locale}/products/${product.slug}`}>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="opacity-0 group-hover:opacity-100 transition-opacity"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                          </Link>
+                        </div>
+                      </div>
+
+                      <div className="p-6 space-y-4">
+                        <div>
+                          <Link href={`/${locale}/products/${product.slug}`}>
+                            <h3 className="text-xl font-semibold text-slate-900 group-hover:text-blue-600 transition-colors">
+                              {product.name}
+                            </h3>
+                          </Link>
+                          <p className="text-slate-600 text-sm mt-1">{product.category_name}</p>
+                          <p className="text-slate-500 text-sm">by {product.manufacturer}</p>
+                        </div>
+
+                        {summaryText && (
+                          <p className="text-slate-600 text-sm line-clamp-2">{summaryText}</p>
+                        )}
+
+                        <div className="flex items-center justify-between">
+                          <div className="text-lg font-bold text-blue-600">{product.price}</div>
+                          <div className="flex items-center gap-4 text-sm text-slate-500">
+                            <div className="flex items-center gap-1">
+                              <Eye className="h-4 w-4" />
+                              {product.views}
+                            </div>
+                            {product.images.length > 1 && (
+                              <Badge variant="outline" className="text-xs">
+                                +{product.images.length - 1} photos
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex gap-2 pt-2">
+                          <Link href={`/${locale}/products/${product.slug}`} className="flex-1">
+                            <Button className="w-full bg-blue-600 hover:bg-blue-700">View Details</Button>
+                          </Link>
+                          <a
+                            href="https://wa.me/905324196722"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-4"
+                          >
+                            Quote
+                          </a>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )
+              })}
+            </div>
+
+            <div className="text-center mt-12">
+              <Link href={`/${locale}/products`}>
+                <Button size="lg" variant="outline" className="px-8 bg-transparent">
+                  View All Products
+                  <ArrowRight className="ml-2 h-5 w-5" />
+                </Button>
               </Link>
             </div>
+          </div>
+        </section>
+      </FadeInSection>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {latestGuides.map((post) => (
-                <Card key={post.id} className="border-slate-200 hover:border-slate-900 transition-all">
-                  <CardContent className="p-6 space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge variant="secondary" className="font-mono text-xs">
-                        {post.silo_name || post.category}
-                      </Badge>
-                      <span className="text-xs font-mono text-slate-500">{post.read_time}</span>
-                    </div>
-                    <Link
-                      href={`/${locale}/${post.silo_slug || "agricultural-machinery"}/guides/${post.slug}`}
-                    >
-                      <h3 className="text-xl font-bold text-slate-900 hover:text-amber-600 transition-colors">
-                        {post.title}
-                      </h3>
-                    </Link>
-                    {post.tldr_summary && (
-                      <div className="p-3.5 rounded-lg bg-slate-50 border-l-4 border-amber-500 text-xs text-slate-700 leading-relaxed">
-                        <span className="font-bold text-slate-900 block mb-1 font-mono uppercase">
-                          TL;DR Engineering Verdict:
-                        </span>
-                        {post.tldr_summary}
-                      </div>
-                    )}
-                    <div className="pt-2">
-                      <Link
-                        href={`/${locale}/${post.silo_slug || "agricultural-machinery"}/guides/${post.slug}`}
-                        className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900 hover:text-amber-600"
-                      >
-                        <BookOpen className="h-4 w-4" />
-                        <span>Read Full Technical Benchmark</span>
-                        <ArrowRight className="h-4 w-4" />
+      {/* Latest Blog Posts Section */}
+      {latestBlogPosts.length > 0 && (
+        <FadeInSection delay={0.8}>
+          <section className="py-20 bg-white">
+            <div className="container mx-auto px-4">
+              <div className="text-center mb-16">
+                <h2 className="text-3xl lg:text-4xl font-bold text-slate-900 mb-4">Latest Insights & News</h2>
+                <p className="text-xl text-slate-600 max-w-3xl mx-auto">
+                  Stay updated with the latest trends, industry news, and company announcements
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                {latestBlogPosts.map((post) => (
+                  <Card key={post.id} className="group hover:shadow-xl transition-all duration-300 overflow-hidden">
+                    <CardContent className="p-0">
+                      <Link href={`/${locale}/blog/${post.slug}`}>
+                        <div className="aspect-video bg-slate-100 overflow-hidden">
+                          <Image
+                            src={post.image || "/abouthero.png"}
+                            alt={post.title}
+                            width={400}
+                            height={225}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        </div>
                       </Link>
+                      <div className="p-6 space-y-4">
+                        <Badge variant="secondary" className="bg-blue-100 text-blue-800">
+                          {post.category}
+                        </Badge>
+                        <Link href={`/${locale}/blog/${post.slug}`}>
+                          <h3 className="text-xl font-semibold text-slate-900 group-hover:text-blue-600 transition-colors">
+                            {post.title}
+                          </h3>
+                        </Link>
+                        <p className="text-slate-600 text-sm line-clamp-3">{post.excerpt}</p>
+                        <div className="flex items-center gap-4 text-sm text-slate-500">
+                          <div className="flex items-center gap-1">
+                            <CalendarDays className="h-4 w-4" />
+                            {new Date(post.publish_date).toLocaleDateString("en-US", {
+                              year: "numeric",
+                              month: "long",
+                              day: "numeric",
+                            })}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Users className="h-4 w-4" />
+                            {post.author}
+                          </div>
+                        </div>
+                        <Link href={`/${locale}/blog/${post.slug}`} className="block">
+                          <Button variant="outline" className="w-full">
+                            Read More
+                            <ArrowRight className="ml-2 h-4 w-4" />
+                          </Button>
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+
+              <div className="text-center mt-12">
+                <Link href={`/${locale}/blog`}>
+                  <Button size="lg" variant="outline" className="px-8 bg-transparent">
+                    View All Blog Posts
+                    <ArrowRight className="ml-2 h-5 w-5" />
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          </section>
+        </FadeInSection>
+      )}
+
+      {/* Testimonials Section */}
+      <FadeInSection delay={1.0}>
+        <section className="py-20 bg-slate-50">
+          <div className="container mx-auto px-4">
+            <div className="text-center mb-16">
+              <h2 className="text-3xl lg:text-4xl font-bold text-slate-900 mb-4">What Our Clients Say</h2>
+              <p className="text-xl text-slate-600 max-w-3xl mx-auto">
+                Hear from businesses that have achieved global success with Azul Global Trade
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              <Card className="p-8 shadow-md hover:shadow-lg transition-shadow">
+                <CardContent className="space-y-4">
+                  <p className="text-slate-700 italic">
+                    &ldquo;Azul Global Trade transformed our sourcing process. Their network and quality assurance are
+                    unmatched. Highly recommended!&rdquo;
+                  </p>
+                  <div className="flex items-center gap-4">
+                    <img
+                      src="/placeholder-user.jpg"
+                      alt="Client 1"
+                      className="w-12 h-12 rounded-full object-cover"
+                    />
+                    <div>
+                      <p className="font-semibold text-slate-900">Jane Doe</p>
+                      <p className="text-sm text-slate-600">CEO, Global Innovations</p>
                     </div>
-                  </CardContent>
-                </Card>
-              ))}
+                  </div>
+                </CardContent>
+              </Card>
+              <Card className="p-8 shadow-md hover:shadow-lg transition-shadow">
+                <CardContent className="space-y-4">
+                  <p className="text-slate-700 italic">
+                    &ldquo;Thanks to Azul, we expanded into new markets effortlessly. Their expert support made all the
+                    difference.&rdquo;
+                  </p>
+                  <div className="flex items-center gap-4">
+                    <img
+                      src="/placeholder-user.jpg"
+                      alt="Client 2"
+                      className="w-12 h-12 rounded-full object-cover"
+                    />
+                    <div>
+                      <p className="font-semibold text-slate-900">John Smith</p>
+                      <p className="text-sm text-slate-600">Director, Apex Manufacturing</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card className="p-8 shadow-md hover:shadow-lg transition-shadow">
+                <CardContent className="space-y-4">
+                  <p className="text-slate-700 italic">
+                    &ldquo;Reliable, efficient, and professional. Azul Global Trade is our go-to partner for international
+                    sourcing.&rdquo;
+                  </p>
+                  <div className="flex items-center gap-4">
+                    <img
+                      src="/placeholder-user.jpg"
+                      alt="Client 3"
+                      className="w-12 h-12 rounded-full object-cover"
+                    />
+                    <div>
+                      <p className="font-semibold text-slate-900">Emily White</p>
+                      <p className="text-sm text-slate-600">Procurement Manager, Tech Solutions</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
             </div>
           </div>
         </section>
-      )}
+      </FadeInSection>
+
+      {/* How It Works Section */}
+      <FadeInSection delay={1.2}>
+        <section className="py-20 bg-white">
+          <div className="container mx-auto px-4">
+            <div className="text-center mb-16">
+              <h2 className="text-3xl lg:text-4xl font-bold text-slate-900 mb-4">How It Works</h2>
+              <p className="text-xl text-slate-600 max-w-3xl mx-auto">
+                Our streamlined process ensures a smooth and efficient global trade experience
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+              <Card className="text-center p-8 shadow-md hover:shadow-lg transition-shadow">
+                <CardContent className="space-y-4">
+                  <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto text-blue-600 text-3xl font-bold">
+                    1
+                  </div>
+                  <h3 className="text-xl font-semibold text-slate-900">Submit Your Request</h3>
+                  <p className="text-slate-600">
+                    Tell us your product needs and specifications through our easy-to-use platform.
+                  </p>
+                </CardContent>
+              </Card>
+              <Card className="text-center p-8 shadow-md hover:shadow-lg transition-shadow">
+                <CardContent className="space-y-4">
+                  <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto text-green-600 text-3xl font-bold">
+                    2
+                  </div>
+                  <h3 className="text-xl font-semibold text-slate-900">Global Sourcing & Matching</h3>
+                  <p className="text-slate-600">
+                    We leverage our extensive network to find the best manufacturers and suppliers for you.
+                  </p>
+                </CardContent>
+              </Card>
+              <Card className="text-center p-8 shadow-md hover:shadow-lg transition-shadow">
+                <CardContent className="space-y-4">
+                  <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto text-purple-600 text-3xl font-bold">
+                    3
+                  </div>
+                  <h3 className="text-xl font-semibold text-slate-900">Secure Transaction & Delivery</h3>
+                  <p className="text-slate-600">
+                    Ensure secure payments and timely delivery with our end-to-end logistics support.
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </section>
+      </FadeInSection>
+
+      {/* FAQ Section */}
+      <FadeInSection delay={1.4}>
+        <section className="py-20 bg-slate-100">
+          <div className="container mx-auto px-4">
+            <div className="text-center mb-16">
+              <h2 className="text-3xl lg:text-4xl font-bold text-slate-900 mb-4">Frequently Asked Questions</h2>
+              <p className="text-xl text-slate-600 max-w-3xl mx-auto">
+                Find answers to common questions about our services and global trade
+              </p>
+            </div>
+
+            <Accordion type="single" collapsible className="w-full max-w-3xl mx-auto">
+              <AccordionItem value="item-1">
+                <AccordionTrigger className="text-lg font-semibold text-slate-900 hover:no-underline">
+                  What types of products do you offer?
+                </AccordionTrigger>
+                <AccordionContent className="text-slate-700">
+                  We specialize in a wide range of industrial equipment, machinery, and raw materials. Our catalog
+                  includes products for manufacturing, construction, agriculture, and more.
+                </AccordionContent>
+              </AccordionItem>
+              <AccordionItem value="item-2">
+                <AccordionTrigger className="text-lg font-semibold text-slate-900 hover:no-underline">
+                  How do you ensure product quality?
+                </AccordionTrigger>
+                <AccordionContent className="text-slate-700">
+                  We have a rigorous quality assurance process, including supplier vetting, product inspections, and
+                  adherence to international standards.
+                </AccordionContent>
+              </AccordionItem>
+              <AccordionItem value="item-3">
+                <AccordionTrigger className="text-lg font-semibold text-slate-900 hover:no-underline">
+                  What countries do you operate in?
+                </AccordionTrigger>
+                <AccordionContent className="text-slate-700">
+                  Azul Global Trade has a vast network spanning over 50 countries, facilitating trade across continents.
+                </AccordionContent>
+              </AccordionItem>
+              <AccordionItem value="item-4">
+                <AccordionTrigger className="text-lg font-semibold text-slate-900 hover:no-underline">
+                  How can I get a quote for a product?
+                </AccordionTrigger>
+                <AccordionContent className="text-slate-700">
+                  You can request a quote directly from any product page or by contacting our sales team through the
+                  &ldquo;Contact Sales&rdquo; button.
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          </div>
+        </section>
+      </FadeInSection>
+
+      {/* CTA Section */}
+      <FadeInSection delay={1.6}>
+        <section className="py-20 bg-blue-900 text-white">
+          <div className="container mx-auto px-4 text-center">
+            <div className="max-w-3xl mx-auto space-y-8">
+              <h2 className="text-3xl lg:text-4xl font-bold">Ready to Expand Your Business Globally?</h2>
+              <p className="text-xl text-blue-100">
+                Join thousands of businesses that trust Azul Global Trade for their international sourcing needs
+              </p>
+              <div className="flex flex-col sm:flex-row gap-4 justify-center">
+                <Link href={`/${locale}/contact`}>
+                  <Button
+                    size="lg"
+                    className="bg-white text-blue-900 hover:bg-blue-50 px-8 h-12 text-lg w-full"
+                  >
+                    Get Started Today
+                  </Button>
+                </Link>
+                <Link href={`/${locale}/contact`}>
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="border-white text-white hover:bg-white hover:text-blue-900 px-8 h-12 text-lg w-full bg-transparent"
+                  >
+                    Schedule Consultation
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      </FadeInSection>
     </div>
-  );
+  )
 }

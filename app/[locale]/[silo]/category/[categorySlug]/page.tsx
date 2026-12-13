@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import { getCategories, getCategory, getProducts, getSiloBySlug } from "@/lib/database";
+import type { Metadata } from "next"
+import Link from "next/link"
+import { notFound } from "next/navigation"
+import { getCategories, getCategory, getProducts, getSiloBySlug } from "@/lib/database"
 import {
   buildHreflangAlternates,
   isValidLocale,
@@ -9,29 +9,29 @@ import {
   SITE_NAME,
   SITE_URL,
   type SupportedLocale,
-} from "@/lib/site-config";
-import { getUiDictionary } from "@/lib/i18n";
-import { B2bProductCard } from "@/components/b2b/b2b-product-card";
-import JsonLd from "@/components/seo/JsonLd";
+} from "@/lib/site-config"
+import { getUiDictionary } from "@/lib/i18n"
+import { B2bProductCard } from "@/components/b2b/b2b-product-card"
+import JsonLd from "@/components/seo/JsonLd"
 
-export const revalidate = 3600;
+export const revalidate = 3600
 
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ locale: string; silo: string; categorySlug: string }>;
+  params: Promise<{ locale: string; silo: string; categorySlug: string }>
 }): Promise<Metadata> {
-  const { locale, silo: siloSlug, categorySlug } = await params;
-  const loc: SupportedLocale = isValidLocale(locale) ? locale : "en";
-  const category = await getCategory(categorySlug);
-  if (!category) return {};
+  const { locale, silo: siloSlug, categorySlug } = await params
+  const loc: SupportedLocale = isValidLocale(locale) ? locale : "en"
+  const category = await getCategory(categorySlug)
+  if (!category) return {}
 
-  const title = category.seo_title || `${category.name} — Turkish B2B Exporter`;
+  const title = category.seo_title || `${category.name} — Azul Global Trade`
   const description =
     category.seo_description ||
     category.description ||
-    `Import CE-certified ${category.name} from Turkey at FOB/CIF container prices.`;
-  const alternates = buildHreflangAlternates(`/${siloSlug}/category/${category.slug}`);
+    `Import certified ${category.name} from Turkey with Azul Global Trade.`
+  const alternates = buildHreflangAlternates(`/${siloSlug}/category/${category.slug}`)
 
   return {
     title,
@@ -47,28 +47,28 @@ export async function generateMetadata({
       siteName: SITE_NAME,
       locale: LOCALE_META[loc].ogLocale,
     },
-  };
+  }
 }
 
 export default async function SiloCategoryPage({
   params,
 }: {
-  params: Promise<{ locale: string; silo: string; categorySlug: string }>;
+  params: Promise<{ locale: string; silo: string; categorySlug: string }>
 }) {
-  const { locale, silo: siloSlug, categorySlug } = await params;
-  if (!isValidLocale(locale)) notFound();
+  const { locale, silo: siloSlug, categorySlug } = await params
+  if (!isValidLocale(locale)) notFound()
 
   const [silo, category] = await Promise.all([
     getSiloBySlug(siloSlug, locale),
     getCategory(categorySlug),
-  ]);
-  if (!silo || !category) notFound();
+  ])
+  if (!silo || !category) notFound()
 
-  const dict = getUiDictionary(locale);
+  const dict = getUiDictionary(locale)
   const [products, siblingCategories] = await Promise.all([
     getProducts({ siloSlug: silo.slug, categorySlug: category.slug, locale }),
     getCategories({ siloSlug: silo.slug }),
-  ]);
+  ])
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
@@ -83,29 +83,29 @@ export default async function SiloCategoryPage({
         item: `${SITE_URL}/${locale}/${silo.slug}/category/${category.slug}`,
       },
     ],
-  };
+  }
 
   return (
     <div className="min-h-screen bg-slate-50">
       <JsonLd data={breadcrumbSchema} />
 
-      <section className="bg-slate-950 text-white py-14 border-b border-slate-800">
+      <section className="bg-gradient-to-br from-blue-900 via-blue-800 to-blue-600 text-white py-16">
         <div className="container mx-auto px-4 space-y-4">
-          <nav className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-400">
-            <Link href={`/${locale}`} className="hover:text-amber-400">
+          <nav className="flex flex-wrap items-center gap-2 text-sm text-blue-200">
+            <Link href={`/${locale}`} className="hover:text-white">
               {dict.navHome}
             </Link>
             <span>/</span>
-            <Link href={`/${locale}/${silo.slug}`} className="hover:text-amber-400">
+            <Link href={`/${locale}/${silo.slug}`} className="hover:text-white">
               {silo.name}
             </Link>
             <span>/</span>
-            <span className="text-amber-400">{category.name}</span>
+            <span className="text-white font-semibold">{category.name}</span>
           </nav>
 
-          <h1 className="text-3xl sm:text-4xl font-extrabold">{category.name}</h1>
+          <h1 className="text-3xl sm:text-5xl font-bold">{category.name}</h1>
           {category.description && (
-            <p className="text-slate-300 max-w-3xl leading-relaxed">{category.description}</p>
+            <p className="text-blue-100 text-lg max-w-3xl leading-relaxed">{category.description}</p>
           )}
 
           <div className="flex flex-wrap gap-2 pt-2">
@@ -113,10 +113,10 @@ export default async function SiloCategoryPage({
               <Link
                 key={sib.id}
                 href={`/${locale}/${silo.slug}/category/${sib.slug}`}
-                className={`px-3 py-1 rounded-md text-xs font-mono border transition-colors ${
+                className={`px-4 py-1.5 rounded-full text-sm transition-colors ${
                   sib.slug === category.slug
-                    ? "bg-amber-500 text-slate-950 border-amber-500 font-bold"
-                    : "bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-600"
+                    ? "bg-white text-blue-900 font-semibold"
+                    : "bg-white/15 text-white hover:bg-white/25"
                 }`}
               >
                 {sib.name}
@@ -126,9 +126,9 @@ export default async function SiloCategoryPage({
         </div>
       </section>
 
-      <section className="py-14">
+      <section className="py-16">
         <div className="container mx-auto px-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {products.map((product) => (
               <B2bProductCard key={product.id} product={product} locale={locale} />
             ))}
@@ -136,5 +136,5 @@ export default async function SiloCategoryPage({
         </div>
       </section>
     </div>
-  );
+  )
 }
