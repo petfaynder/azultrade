@@ -1202,7 +1202,7 @@ const CORRIDOR_PRESETS = [
     preferredIncoterms: ["CIP", "DAP", "FCA"],
   },
   {
-    siloSlug: "construction-marble-machinery",
+    siloSlug: "construction-stone",
     countryCode: "SA",
     countryName: "Saudi Arabia",
     countrySlug: "saudi-arabia",

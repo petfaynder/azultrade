@@ -66,10 +66,21 @@ async function runAllTests() {
   assert.equal(infraLeak.passed, false, "Must block internal infra names in CLIENT_PDF!");
 
   const cleanB2b = await checkAzulB2bCompliance(
-    "Azul Global Trade exports CE and ISO 9001:2015 certified ST-52 vertical TMR feed mixers (HS Code 8436.10) with 2 units per 40ft High Cube SKD container FOB Mersin.",
-    { allowedCertifications: ["CE", "ISO 9001:2015"], checkClientSecrets: true }
+    "Azul Global Trade exports CE and ISO 9001:2015 certified ST-52 vertical TMR feed mixers (HS Code 8436.10), Extra Virgin Olive Oil, Precision CNC centers, Horizontal Decanter lines, and Stone Bridge Saws with 40ft High Cube SKD container FOB Mersin.",
+    {
+      allowedCertifications: ["CE", "ISO 9001:2015"],
+      checkClientSecrets: true,
+      extraConfidentialNames: [
+        "Konya Celikel / Fimaks OEM Partner Line",
+        "Konya Agriculture Heavy Industries",
+        "Aegean Olive Cooperative Union Mill",
+        "Turkish Machinery Co. / Aydin Decanter OEM",
+        "Ankara Precision Machine Tools",
+        "Istanbul & Afyon Stone Tech Machinery",
+      ],
+    }
   );
-  assert.equal(cleanB2b.passed, true, "Clean B2B engineering copy must pass!");
+  assert.equal(cleanB2b.passed, true, "Clean B2B engineering copy must pass without false positives!");
 
   console.log("▶ 3. Multi-Vertical Silo Classification & Meta Quality Gate...");
   assert.equal(classifyTopic("vertical tmr feed mixer pto horsepower"), "tmr-feed-mixers");
@@ -77,7 +88,7 @@ async function runAllTests() {
   assert.equal(classifyTopic("5 axis cnc stone bridge saw granite"), "stone-marble-machinery");
   assert.equal(
     getTaxonomyByKey("stone-marble-machinery").siloSlug,
-    "construction-marble-machinery"
+    "construction-stone"
   );
   assert.equal(classifyTopic("bulk turkish olive oil 20ft flexitank"), "bulk-food-commodities");
   assert.equal(getTaxonomyByKey("bulk-food-commodities").siloSlug, "food-commodities");

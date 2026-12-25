@@ -44,9 +44,9 @@ export const DEFAULT_SEO_AUTOPILOT_CONFIG: SeoProviderRuntimeConfig = {
   autoLocalize5Languages: true,
   siloWeights: {
     "agricultural-machinery": 70,
-    "construction-marble-machinery": 12,
+    "food-commodities": 12,
     "industrial-equipment": 10,
-    "food-commodities": 8,
+    "construction-stone": 8,
   },
   litellmBaseUrl: process.env.LITELLM_BASE_URL || "http://botas-litellm:4000",
   litellmApiKey: process.env.LITELLM_API_KEY || "",
@@ -206,7 +206,9 @@ export function inferPreferredSerpType(
 
 export function inferClusterFromPath(path: string): string {
   const clean = (path || "").toLowerCase();
-  if (clean.includes("construction-marble")) return "construction-marble-machinery";
+  if (clean.includes("construction-stone") || clean.includes("construction-marble")) {
+    return "construction-stone";
+  }
   if (clean.includes("industrial-equipment")) return "industrial-equipment";
   if (clean.includes("food-commodities")) return "food-commodities";
   return "agricultural-machinery";

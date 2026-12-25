@@ -16,7 +16,7 @@ const AUTHORITY_REFS: Record<string, { url: string; label: string }> = {
     url: "https://www.fao.org/sustainable-agricultural-mechanization/en/",
     label: "FAO Sustainable Agricultural Mechanization Standards",
   },
-  "construction-marble-machinery": {
+  "construction-stone": {
     url: "https://www.iso.org/standard/63140.html",
     label: "ISO Machine Tool Safety & Precision Standards",
   },

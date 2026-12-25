@@ -82,11 +82,14 @@ const INFRA_SECRET_PATTERNS: Array<{ re: RegExp; advice: string }> = [
 export function extractConfidentialTokens(confidentialNames: string[]): string[] {
   const out = new Set<string>();
   const genericWords =
-    /\b(OEM|Partner|Line|Export|Turkish|Machinery|Machine|Machines|Co\.|Industries|Industrial|Union|Mill|Mills|Heavy|Tech|Tools|Factory|Plant|Plants|Group|Ltd|AS|A\.S\.|Sanayi|Ticaret|Konya|Ankara|Istanbul|Izmir|Bursa|Aydin|Aegean|Mersin|Adana|Kayseri|Gaziantep|Denizli|Afyon|Manisa|Sakarya|Kocaeli|Turkey|Anatolia|Anatolian|Division|Systems)\b/gi;
+    /\b(OEM|Partner|Line|Export|Turkish|Machinery|Machine|Machines|Co\.|Industries|Industrial|Union|Mill|Mills|Heavy|Tech|Tools|Factory|Plant|Plants|Group|Ltd|AS|A\.S\.|Sanayi|Ticaret|Konya|Ankara|Istanbul|Izmir|Bursa|Aydin|Aegean|Mersin|Adana|Kayseri|Gaziantep|Denizli|Afyon|Manisa|Sakarya|Kocaeli|Turkey|Anatolia|Anatolian|Division|Systems|Agriculture|Agricultural|Olive|Cooperative|Decanter|Precision|Stone|Marble|Granite|Ceramic|Ceramics|Hydraulic|Press|Bridge|Tractor|Harvester|Milling|Processing|Packaging|Textile|Metal|Steel|Food|Bulk|Standard|Universal|Global|International)\b/gi;
 
   for (const fullMfg of confidentialNames) {
     if (!fullMfg || !fullMfg.trim()) continue;
+    // 1. Always block the exact full internal manufacturer string
     out.add(fullMfg.trim());
+
+    // 2. Extract distinctive non-generic brand/company tokens (e.g. "Celikel", "Fimaks", "Matris")
     const cleanFull = fullMfg.replace(genericWords, " ").replace(/\s+/g, " ").trim();
     for (const part of cleanFull.split(/[\/,&|()\-]+/)) {
       const s = part.trim();

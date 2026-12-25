@@ -176,8 +176,8 @@ export const azulProfile = {
     {
       key: "stone-marble-machinery",
       label: "5-Axis CNC Stone Bridge Saws & Marble Processing Lines",
-      siloSlug: "construction-marble-machinery",
-      catHint: "marble-stone-processing",
+      siloSlug: "construction-stone",
+      catHint: "marble-ceramic-press",
       noun: "cnc stone bridge saw",
       isFocus: true,
       re: /\b(bridge\s*saw|marble\s*machin|stone\s*cutt|granite|slab\s*polisher|block\s*cutter|concrete\s*batch|stone\s*cnc)\b/i,
