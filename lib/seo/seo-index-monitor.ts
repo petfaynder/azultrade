@@ -42,23 +42,57 @@ export async function runIndexMonitorCheck(): Promise<IndexMonitorReport> {
 
   const samples: Array<{ label: string; url: string }> = [{ label: "Ana Sayfa (/en)", url: `${baseUrl}/en` }];
   if (isDatabaseConfigured()) {
-    const [silos, prods, hubs, blogs] = await Promise.all([
+    const [silos, cats, prods, hubs, blogs] = await Promise.all([
       prisma.silo.findMany({ where: { isActive: true }, take: 3, orderBy: { priorityWeight: "desc" } }),
-      prisma.product.findMany({ where: { status: "active" }, take: 3, orderBy: { isFeatured: "desc" } }),
+      prisma.category.findMany({
+        where: { isActive: true },
+        include: { silo: { select: { slug: true } } },
+        take: 2,
+      }),
+      prisma.product.findMany({
+        where: { status: "active" },
+        include: { silo: { select: { slug: true } } },
+        take: 3,
+        orderBy: { isFeatured: "desc" },
+      }),
       prisma.countryTradeHub.findMany({
         where: { status: "published" },
         include: { silo: { select: { slug: true } } },
         take: 2,
       }),
-      prisma.blogPost.findMany({ where: { status: "published" }, take: 3, orderBy: { publishDate: "desc" } }),
+      prisma.blogPost.findMany({
+        where: { status: "published" },
+        include: { silo: { select: { slug: true } } },
+        take: 3,
+        orderBy: { publishDate: "desc" },
+      }),
     ]);
     for (const s of silos) samples.push({ label: `Silo: ${s.name}`, url: `${baseUrl}/en/${s.slug}` });
-    for (const p of prods) samples.push({ label: `Ürün: ${p.name.slice(0, 38)}`, url: `${baseUrl}/en/products/${p.slug}` });
+    for (const c of cats) {
+      const sSlug = c.silo?.slug || "agricultural-machinery";
+      samples.push({
+        label: `Kategori: ${c.name.slice(0, 34)}`,
+        url: `${baseUrl}/en/${sSlug}/category/${c.slug}`,
+      });
+    }
+    for (const p of prods) {
+      const sSlug = p.silo?.slug || "agricultural-machinery";
+      samples.push({
+        label: `Ürün: ${p.name.slice(0, 38)}`,
+        url: `${baseUrl}/en/${sSlug}/products/${p.slug}`,
+      });
+    }
     for (const h of hubs) {
       const sSlug = h.silo?.slug || "agricultural-machinery";
       samples.push({ label: `Ülke Koridoru: ${h.countryName}`, url: `${baseUrl}/en/${sSlug}/export-to/${h.countrySlug}` });
     }
-    for (const b of blogs) samples.push({ label: `Rehber: ${b.title.slice(0, 38)}`, url: `${baseUrl}/en/blog/${b.slug}` });
+    for (const b of blogs) {
+      const sSlug = b.silo?.slug || "agricultural-machinery";
+      samples.push({
+        label: `Rehber: ${b.title.slice(0, 38)}`,
+        url: `${baseUrl}/en/${sSlug}/guides/${b.slug}`,
+      });
+    }
   }
 
   if (!isSiteProperty(cfg.gscSiteUrl) || !cfg.gscServiceAccountJson) {

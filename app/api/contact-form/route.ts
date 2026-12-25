@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/db";
 import { checkRateLimit } from "@/lib/security";
+import { extractRequestAttribution } from "@/lib/seo/ai-attribution";
 
 const contactFormSchema = z.object({
   full_name: z.string().min(2).max(190),
@@ -37,6 +38,7 @@ export async function POST(request: NextRequest) {
 
     const d = validation.data;
     if (isDatabaseConfigured()) {
+      const attribution = extractRequestAttribution(request);
       const saved = await prisma.contactMessage.create({
         data: {
           fullName: d.full_name,
@@ -47,6 +49,8 @@ export async function POST(request: NextRequest) {
           subject: d.subject,
           messageContent: d.message_content,
           ipAddress: ip.slice(0, 60),
+          aiReferrerSource: attribution.aiReferrerSource,
+          landingPage: attribution.landingPage,
         },
       });
       return NextResponse.json({ message: "Message sent successfully!", data: saved }, { status: 201 });

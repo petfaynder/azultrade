@@ -44,28 +44,44 @@ export async function runSiteHealthCheck(): Promise<SiteHealthReport> {
   const issues: string[] = [];
 
   let sampleSiloSlug = "agricultural-machinery";
+  let sampleProdSilo = "agricultural-machinery";
   let sampleProdSlug = "";
+  let sampleBlogSilo = "agricultural-machinery";
   let sampleBlogSlug = "";
 
   if (isDatabaseConfigured()) {
     const [silo, prod, blog] = await Promise.all([
       prisma.silo.findFirst({ where: { isActive: true }, orderBy: { priorityWeight: "desc" } }),
-      prisma.product.findFirst({ where: { status: "active" }, orderBy: { isFeatured: "desc" } }),
-      prisma.blogPost.findFirst({ where: { status: "published" }, orderBy: { publishDate: "desc" } }),
+      prisma.product.findFirst({
+        where: { status: "active" },
+        include: { silo: { select: { slug: true } } },
+        orderBy: { isFeatured: "desc" },
+      }),
+      prisma.blogPost.findFirst({
+        where: { status: "published" },
+        include: { silo: { select: { slug: true } } },
+        orderBy: { publishDate: "desc" },
+      }),
     ]);
     if (silo?.slug) sampleSiloSlug = silo.slug;
-    if (prod?.slug) sampleProdSlug = prod.slug;
-    if (blog?.slug) sampleBlogSlug = blog.slug;
+    if (prod?.slug) {
+      sampleProdSlug = prod.slug;
+      sampleProdSilo = prod.silo?.slug || sampleSiloSlug;
+    }
+    if (blog?.slug) {
+      sampleBlogSlug = blog.slug;
+      sampleBlogSilo = blog.silo?.slug || sampleSiloSlug;
+    }
   }
 
   const targets = [
     { label: "Ana Sayfa (/en)", url: `${baseUrl}/en` },
     { label: `Lokomotif Silo (${sampleSiloSlug})`, url: `${baseUrl}/en/${sampleSiloSlug}` },
     ...(sampleProdSlug
-      ? [{ label: "B2B Ürün Detay", url: `${baseUrl}/en/products/${sampleProdSlug}` }]
+      ? [{ label: "B2B Ürün Detay", url: `${baseUrl}/en/${sampleProdSilo}/products/${sampleProdSlug}` }]
       : []),
     ...(sampleBlogSlug
-      ? [{ label: "Mühendislik Rehberi (Blog)", url: `${baseUrl}/en/blog/${sampleBlogSlug}` }]
+      ? [{ label: "Mühendislik Rehberi (Blog)", url: `${baseUrl}/en/${sampleBlogSilo}/guides/${sampleBlogSlug}` }]
       : []),
   ];
 

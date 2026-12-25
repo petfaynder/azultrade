@@ -160,7 +160,7 @@ export async function runDeepTechnicalSeoAudit(options?: {
   // 2) Audit Categories
   for (const c of categories) {
     const siloSlug = c.silo?.slug || "agricultural-machinery";
-    const url = `/en/${siloSlug}/${c.slug}`;
+    const url = `/en/${siloSlug}/category/${c.slug}`;
     if (!c.seoTitle || !c.seoDescription || c.seoDescription.length < 90) {
       metaPenalties += 1;
       const nextTitle = c.seoTitle && c.seoTitle.length >= 28 ? c.seoTitle : defaultMetaTitle(`${c.name} — Turkish B2B Exporter`);
@@ -221,7 +221,7 @@ export async function runDeepTechnicalSeoAudit(options?: {
   // 3) Audit Products (Meta + Media Alt + B2B Export Specs + Supplier Confidentiality Shield)
   for (const p of products) {
     const siloSlug = p.silo?.slug || "agricultural-machinery";
-    const url = `/en/products/${p.slug}`;
+    const url = `/en/${siloSlug}/products/${p.slug}`;
 
     // 3a. Confidential Manufacturer Leak Scan on ALL public fields!
     const publicBundle = [
@@ -442,7 +442,7 @@ export async function runDeepTechnicalSeoAudit(options?: {
   // 4) Audit Blogs & Country Hubs (Content Depth + Silo Isolation + Supplier Leaks)
   for (const b of blogs) {
     const siloSlug = b.silo?.slug || "agricultural-machinery";
-    const url = `/en/blog/${b.slug}`;
+    const url = `/en/${siloSlug}/guides/${b.slug}`;
     const words = plainText(b.content).split(/\s+/).filter(Boolean).length;
 
     if (words < 550) {

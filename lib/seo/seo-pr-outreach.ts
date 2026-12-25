@@ -62,7 +62,7 @@ export async function generatePenguinSafePrDraft(params: {
     ]);
     priorCount = cnt;
     if (topBlog && priorCount % 2 === 1) {
-      targetUrl = `${baseUrl}/en/blog/${topBlog.slug}`;
+      targetUrl = `${baseUrl}/en/${siloSlug}/guides/${topBlog.slug}`;
       if (topBlog.focusKeyword) targetKeyword = topBlog.focusKeyword;
     } else if (topKw?.keyword) {
       targetKeyword = topKw.keyword;

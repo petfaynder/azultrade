@@ -7,6 +7,7 @@ import { CookieConsent } from "@/components/ui/cookie-consent";
 import { CompareProvider } from "@/contexts/CompareContext";
 import { RfqProvider } from "@/contexts/RfqContext";
 import JsonLd from "@/components/seo/JsonLd";
+import { TelemetryBeacon } from "@/components/seo/TelemetryBeacon";
 import { MainLayoutWrapper } from "@/components/layout/main-layout-wrapper";
 import {
   DEFAULT_LOCALE,
@@ -68,6 +69,7 @@ export default async function RootLayout({
             <MainLayoutWrapper>{children}</MainLayoutWrapper>
             <Toaster />
             <CookieConsent />
+            <TelemetryBeacon />
           </CompareProvider>
         </RfqProvider>
       </body>

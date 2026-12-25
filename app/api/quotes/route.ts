@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/db";
 import { getProduct } from "@/lib/database";
 import { checkRateLimit } from "@/lib/security";
+import { extractRequestAttribution } from "@/lib/seo/ai-attribution";
 
 const quoteItemSchema = z.object({
   product_id: z.string().optional(),
@@ -71,6 +72,7 @@ export async function POST(request: NextRequest) {
     );
 
     if (isDatabaseConfigured()) {
+      const attribution = extractRequestAttribution(request);
       const created = await prisma.quote.create({
         data: {
           referenceCode,
@@ -87,6 +89,8 @@ export async function POST(request: NextRequest) {
           locale: d.locale || "en",
           message: d.message || null,
           ipAddress: ip.slice(0, 60),
+          aiReferrerSource: attribution.aiReferrerSource,
+          landingPage: attribution.landingPage,
           items: {
             create: resolvedItems.map((ri) => ({
               productId: ri.productId,

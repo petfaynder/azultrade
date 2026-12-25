@@ -13,15 +13,38 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
     }
 
-    if (action === "delete" && isDatabaseConfigured()) {
+    if (!isDatabaseConfigured()) {
+      return NextResponse.json({ error: "Database offline" }, { status: 400 });
+    }
+
+    const ids = productIds.map(String);
+
+    if (action === "delete") {
       await prisma.product.deleteMany({
-        where: { id: { in: productIds.map(String) } },
+        where: { id: { in: ids } },
       });
       revalidatePath("/", "layout");
       return NextResponse.json({ message: "Products deleted successfully" });
     }
 
-    return NextResponse.json({ error: "Invalid action or database offline" }, { status: 400 });
+    if (action === "lock_seo" || action === "unlock_seo") {
+      const lock = action === "lock_seo";
+      await prisma.product.updateMany({
+        where: { id: { in: ids } },
+        data: {
+          isSeoLocked: lock,
+          aiSeoStatus: lock ? "LOCKED" : "APPROVED",
+        },
+      });
+      revalidatePath("/", "layout");
+      return NextResponse.json({
+        message: lock
+          ? "Selected products locked against SEO Autopilot edits."
+          : "SEO lock removed from selected products.",
+      });
+    }
+
+    return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   } catch {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

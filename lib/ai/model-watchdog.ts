@@ -150,7 +150,7 @@ export async function indexContentNow(params: {
     locale: params.locale || "en",
     url: params.url,
     title: params.title,
-    contentHash: hashText(text),
+    contentHash: hashText(`${params.url}::${text}`),
     embedding: emb.embedding,
   });
 }
@@ -221,8 +221,9 @@ export async function reIndexAllAzulEmbeddings(
     ]);
 
     for (const s of silos) {
+      const url = `/en/${s.slug}`;
       const body = `${s.name} ${s.tagline || ""} ${stripTags(s.description || s.pillarHtml).slice(0, 600)}`.trim();
-      const h = hashText(body);
+      const h = hashText(`${url}::${body}`);
       if (existingHashes.get(`SILO:${s.id}`) === h) {
         skippedUnchanged++;
         continue;
@@ -233,7 +234,7 @@ export async function reIndexAllAzulEmbeddings(
           entityType: "SILO",
           entityId: s.id,
           siloSlug: s.slug,
-          url: `/en/${s.slug}`,
+          url,
           title: s.name,
           contentHash: h,
           embedding: emb.embedding,
@@ -245,8 +246,9 @@ export async function reIndexAllAzulEmbeddings(
 
     for (const c of categories) {
       const siloSlug = c.silo?.slug || "agricultural-machinery";
+      const url = `/en/${siloSlug}/category/${c.slug}`;
       const body = `${c.name} ${stripTags(c.description || c.buyingGuideHtml).slice(0, 600)}`.trim();
-      const h = hashText(body);
+      const h = hashText(`${url}::${body}`);
       if (existingHashes.get(`CATEGORY:${c.id}`) === h) {
         skippedUnchanged++;
         continue;
@@ -257,7 +259,7 @@ export async function reIndexAllAzulEmbeddings(
           entityType: "CATEGORY",
           entityId: c.id,
           siloSlug,
-          url: `/en/${siloSlug}/${c.slug}`,
+          url,
           title: c.name,
           contentHash: h,
           embedding: emb.embedding,
@@ -269,8 +271,9 @@ export async function reIndexAllAzulEmbeddings(
 
     for (const hub of hubs) {
       const siloSlug = hub.silo?.slug || "agricultural-machinery";
+      const url = `/en/${siloSlug}/export-to/${hub.countrySlug}`;
       const body = `${hub.title} ${hub.countryName} ${stripTags(hub.tldrSummary || hub.logisticsGuideHtml).slice(0, 600)}`.trim();
-      const h = hashText(body);
+      const h = hashText(`${url}::${body}`);
       if (existingHashes.get(`COUNTRY_HUB:${hub.id}`) === h) {
         skippedUnchanged++;
         continue;
@@ -281,7 +284,7 @@ export async function reIndexAllAzulEmbeddings(
           entityType: "COUNTRY_HUB",
           entityId: hub.id,
           siloSlug,
-          url: `/en/${siloSlug}/export-to/${hub.countrySlug}`,
+          url,
           title: hub.title,
           contentHash: h,
           embedding: emb.embedding,
@@ -293,8 +296,9 @@ export async function reIndexAllAzulEmbeddings(
 
     for (const b of blogs) {
       const siloSlug = b.silo?.slug || "agricultural-machinery";
+      const url = `/en/${siloSlug}/guides/${b.slug}`;
       const body = `${b.title} ${b.focusKeyword || ""} ${b.excerpt} ${stripTags(b.content).slice(0, 600)}`.trim();
-      const h = hashText(body);
+      const h = hashText(`${url}::${body}`);
       if (existingHashes.get(`BLOG:${b.id}`) === h) {
         skippedUnchanged++;
         continue;
@@ -305,7 +309,7 @@ export async function reIndexAllAzulEmbeddings(
           entityType: "BLOG",
           entityId: b.id,
           siloSlug,
-          url: `/en/blog/${b.slug}`,
+          url,
           title: b.title,
           contentHash: h,
           embedding: emb.embedding,
@@ -317,9 +321,10 @@ export async function reIndexAllAzulEmbeddings(
 
     for (const p of products) {
       const siloSlug = p.silo?.slug || "agricultural-machinery";
+      const url = `/en/${siloSlug}/products/${p.slug}`;
       // NEVER include internalManufacturerName or internalSupplierNotes in embeddings!
       const body = `${p.name} ${p.hsCode || ""} ${p.shortSummary || ""} ${stripTags(p.richDescription).slice(0, 500)}`.trim();
-      const h = hashText(body);
+      const h = hashText(`${url}::${body}`);
       if (existingHashes.get(`PRODUCT:${p.id}`) === h) {
         skippedUnchanged++;
         continue;
@@ -330,7 +335,7 @@ export async function reIndexAllAzulEmbeddings(
           entityType: "PRODUCT",
           entityId: p.id,
           siloSlug,
-          url: `/en/products/${p.slug}`,
+          url,
           title: p.name,
           contentHash: h,
           embedding: emb.embedding,

@@ -2,6 +2,13 @@ import { prisma, isDatabaseConfigured } from "@/lib/db";
 import { hasDegenerateRepetitionLoop } from "@/lib/ai/litellm-client";
 import { checkAzulB2bCompliance } from "@/lib/ai/b2b-export-compliance";
 import { fold, preset, site } from "./site-profile";
+import {
+  INITIAL_BLOG_POSTS,
+  INITIAL_CATEGORIES,
+  INITIAL_COUNTRY_HUBS,
+  INITIAL_PRODUCTS,
+  INITIAL_SILOS,
+} from "@/lib/seed-data";
 
 export function plainText(html: string | null | undefined): string {
   return (html || "")
@@ -179,43 +186,87 @@ export async function sanitizeInternalLinks(
   html: string,
   allowedSiloSlug?: string
 ): Promise<{ html: string; removed: number; crossSiloRemoved: number }> {
-  if (!html || !isDatabaseConfigured()) {
-    return { html: html || "", removed: 0, crossSiloRemoved: 0 };
+  if (!html) {
+    return { html: "", removed: 0, crossSiloRemoved: 0 };
   }
 
-  const [silos, categories, products, blogs, hubs] = await Promise.all([
-    prisma.silo.findMany({ where: { isActive: true }, select: { slug: true } }),
-    prisma.category.findMany({
-      where: { isActive: true },
-      select: { slug: true, silo: { select: { slug: true } } },
-    }),
-    prisma.product.findMany({
-      where: { status: "active" },
-      select: { slug: true, silo: { select: { slug: true } } },
-    }),
-    prisma.blogPost.findMany({
-      where: { status: "published" },
-      select: { slug: true, silo: { select: { slug: true } } },
-    }),
-    prisma.countryTradeHub.findMany({
-      where: { status: "published" },
-      select: { countrySlug: true, silo: { select: { slug: true } } },
-    }),
-  ]);
+  const seedSiloMap = new Map(INITIAL_SILOS.map((s) => [s.id, s.slug]));
+  const fallbackInventory = () => ({
+    silos: INITIAL_SILOS.map((s) => ({ slug: s.slug })),
+    categories: INITIAL_CATEGORIES.map((c) => ({
+      slug: c.slug,
+      silo: { slug: seedSiloMap.get(c.siloId) || "agricultural-machinery" },
+    })),
+    products: INITIAL_PRODUCTS.map((p) => ({
+      slug: p.slug,
+      silo: { slug: seedSiloMap.get(p.siloId) || "agricultural-machinery" },
+    })),
+    blogs: INITIAL_BLOG_POSTS.map((b) => ({
+      slug: b.slug,
+      silo: { slug: seedSiloMap.get(b.siloId) || "agricultural-machinery" },
+    })),
+    hubs: INITIAL_COUNTRY_HUBS.map((h) => ({
+      countrySlug: h.countrySlug,
+      silo: { slug: seedSiloMap.get(h.siloId) || "agricultural-machinery" },
+    })),
+  });
+
+  const { silos, categories, products, blogs, hubs } = isDatabaseConfigured()
+    ? await Promise.all([
+        prisma.silo.findMany({ where: { isActive: true }, select: { slug: true } }),
+        prisma.category.findMany({
+          where: { isActive: true },
+          select: { slug: true, silo: { select: { slug: true } } },
+        }),
+        prisma.product.findMany({
+          where: { status: "active" },
+          select: { slug: true, silo: { select: { slug: true } } },
+        }),
+        prisma.blogPost.findMany({
+          where: { status: "published" },
+          select: { slug: true, silo: { select: { slug: true } } },
+        }),
+        prisma.countryTradeHub.findMany({
+          where: { status: "published" },
+          select: { countrySlug: true, silo: { select: { slug: true } } },
+        }),
+      ]).then(([s, c, p, b, h]) =>
+        s.length > 0 ? { silos: s, categories: c, products: p, blogs: b, hubs: h } : fallbackInventory()
+      )
+    : fallbackInventory();
 
   const validPaths = new Map<string, string | null>(); // path -> siloSlug (null = neutral corporate route)
+  const legacyCategoryRewrites = new Map<string, string>(); // /en/[silo]/[cat] -> /en/[silo]/category/[cat]
+  const serviceSlugs = [
+    "global-market-access",
+    "quality-assurance",
+    "logistics-excellence",
+    "export-documentation",
+    "technical-support",
+    "custom-solutions",
+  ];
+
   for (const loc of ["en", "ar", "fr", "es", "ru"]) {
     validPaths.set(`/${loc}`, null);
     validPaths.set(`/${loc}/products`, null);
     validPaths.set(`/${loc}/blog`, null);
     validPaths.set(`/${loc}/contact`, null);
     validPaths.set(`/${loc}/about`, null);
+    validPaths.set(`/${loc}/compare`, null);
+    validPaths.set(`/${loc}/privacy-policy`, null);
+    validPaths.set(`/${loc}/terms-of-service`, null);
+    validPaths.set(`/${loc}/services`, null);
+    for (const srv of serviceSlugs) {
+      validPaths.set(`/${loc}/services/${srv}`, null);
+    }
     for (const s of silos) {
       validPaths.set(`/${loc}/${s.slug}`, s.slug);
     }
     for (const c of categories) {
       const sSlug = c.silo?.slug || "agricultural-machinery";
-      validPaths.set(`/${loc}/${sSlug}/${c.slug}`, sSlug);
+      const canonicalCatPath = `/${loc}/${sSlug}/category/${c.slug}`;
+      validPaths.set(canonicalCatPath, sSlug);
+      legacyCategoryRewrites.set(`/${loc}/${sSlug}/${c.slug}`, canonicalCatPath);
     }
     for (const p of products) {
       const sSlug = p.silo?.slug || "agricultural-machinery";
@@ -223,7 +274,9 @@ export async function sanitizeInternalLinks(
       validPaths.set(`/${loc}/${sSlug}/products/${p.slug}`, sSlug);
     }
     for (const b of blogs) {
+      const bSilo = b.silo?.slug || "agricultural-machinery";
       validPaths.set(`/${loc}/blog/${b.slug}`, b.silo?.slug || null);
+      validPaths.set(`/${loc}/${bSilo}/guides/${b.slug}`, bSilo);
     }
     for (const h of hubs) {
       const sSlug = h.silo?.slug || "agricultural-machinery";
@@ -253,6 +306,10 @@ export async function sanitizeInternalLinks(
       } else {
         // External link
         return full;
+      }
+
+      if (legacyCategoryRewrites.has(path)) {
+        path = legacyCategoryRewrites.get(path)!;
       }
 
       if (!validPaths.has(path)) {

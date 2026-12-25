@@ -245,10 +245,37 @@ async function runDailyMetaCtrFixes(maxCount: number): Promise<{
     let pageContext = "";
 
     const parts = path.replace(/^\/+/, "").split("/");
-    // Match /en/products/[slug], /en/blog/[slug], /en/[silo], /en/[silo]/[category], /en/[silo]/export-to/[country]
-    if (parts[0] === "en" && parts[1] === "products" && parts[2]) {
+    // Match canonical & alias paths:
+    // - /en/[silo]/products/[slug] or /en/products/[slug]
+    // - /en/[silo]/guides/[slug] or /en/blog/[slug]
+    // - /en/[silo]/export-to/[country]
+    // - /en/[silo]/category/[categorySlug] (or legacy /en/[silo]/[categorySlug])
+    // - /en/[silo]
+    const productSlugMatch =
+      parts[0] === "en" && parts[1] === "products" && parts[2]
+        ? parts[2]
+        : parts[0] === "en" && parts[1] && parts[2] === "products" && parts[3]
+          ? parts[3]
+          : null;
+    const blogSlugMatch =
+      parts[0] === "en" && parts[1] === "blog" && parts[2]
+        ? parts[2]
+        : parts[0] === "en" && parts[1] && parts[2] === "guides" && parts[3]
+          ? parts[3]
+          : null;
+    const categorySlugMatch =
+      parts[0] === "en" && parts[1] && parts[2] === "category" && parts[3]
+        ? parts[3]
+        : parts[0] === "en" &&
+            parts[1] &&
+            parts[2] &&
+            !["products", "blog", "guides", "export-to", "category"].includes(parts[2])
+          ? parts[2]
+          : null;
+
+    if (productSlugMatch) {
       const row = await prisma.product.findUnique({
-        where: { slug: parts[2] },
+        where: { slug: productSlugMatch },
         include: { silo: { select: { slug: true } } },
       });
       if (row && !row.isSeoLocked && row.aiSeoStatus !== "LOCKED") {
@@ -260,9 +287,9 @@ async function runDailyMetaCtrFixes(maxCount: number): Promise<{
         oldMetaDesc = row.metaDescription;
         pageContext = `${row.hsCode ? `HS ${row.hsCode}. ` : ""}${row.containerCapacity || ""} ${plainText(row.shortSummary || row.richDescription).slice(0, 280)}`;
       }
-    } else if (parts[0] === "en" && parts[1] === "blog" && parts[2]) {
+    } else if (blogSlugMatch) {
       const row = await prisma.blogPost.findUnique({
-        where: { slug: parts[2] },
+        where: { slug: blogSlugMatch },
         include: { silo: { select: { slug: true } } },
       });
       if (row && row.status === "published") {
@@ -290,9 +317,9 @@ async function runDailyMetaCtrFixes(maxCount: number): Promise<{
           pageContext = plainText(row.tldrSummary || row.logisticsGuideHtml).slice(0, 320);
         }
       }
-    } else if (parts[0] === "en" && parts[1] && parts[2]) {
+    } else if (categorySlugMatch) {
       const row = await prisma.category.findUnique({
-        where: { slug: parts[2] },
+        where: { slug: categorySlugMatch },
         include: { silo: { select: { slug: true } } },
       });
       if (row) {
@@ -304,7 +331,7 @@ async function runDailyMetaCtrFixes(maxCount: number): Promise<{
         oldMetaDesc = row.seoDescription;
         pageContext = plainText(row.buyingGuideHtml || row.description).slice(0, 320);
       }
-    } else if (parts[0] === "en" && parts[1]) {
+    } else if (parts[0] === "en" && parts[1] && !parts[2]) {
       const row = await prisma.silo.findUnique({ where: { slug: parts[1] } });
       if (row) {
         entityType = "SILO";
@@ -727,16 +754,16 @@ export async function publishDailyAutonomousGuide(options?: {
   }));
 
   const siloHref = `/en/${siloSlug}`;
-  const categoryHref = relatedCategory ? `/en/${siloSlug}/${relatedCategory.slug}` : siloHref;
+  const categoryHref = relatedCategory ? `/en/${siloSlug}/category/${relatedCategory.slug}` : siloHref;
   const lengthRule = isPillar ? "1,450 – 1,950 words" : "980 – 1,350 words";
   const h2Target = isPillar ? 6 : 5;
 
   const clusterContext = plan
     ? isPillar
       ? `\nTOPIC CLUSTER: "${plan.clusterLabel}" (${siloSlug}). This is the PILLAR engineering reference for this cluster.`
-      : `\nTOPIC CLUSTER: "${plan.clusterLabel}" (${siloSlug}). Support guide linking naturally once to Pillar: <a href='/en/blog/${plan.pillar?.slug}'>${plan.pillar?.title}</a>.${
+      : `\nTOPIC CLUSTER: "${plan.clusterLabel}" (${siloSlug}). Support guide linking naturally once to Pillar: <a href='/en/${siloSlug}/guides/${plan.pillar?.slug}'>${plan.pillar?.title}</a>.${
           plan.siblings.length > 0
-            ? ` Optional sibling links (max 2): ${plan.siblings.map((s) => `<a href='/en/blog/${s.slug}'>${s.title}</a>`).join(" | ")}`
+            ? ` Optional sibling links (max 2): ${plan.siblings.map((s) => `<a href='/en/${siloSlug}/guides/${s.slug}'>${s.title}</a>`).join(" | ")}`
             : ""
         }`
     : "";
@@ -747,7 +774,7 @@ export async function publishDailyAutonomousGuide(options?: {
 ${siloProducts
   .map(
     (p) =>
-      `- ${p.name} (<a href='/en/products/${p.slug}'>${p.name}</a>) | HS: ${p.hsCode || "N/A"} | Container: ${p.containerCapacity || "40ft HC"} | Certs: ${p.certifications.join(", ")} | Specs: ${JSON.stringify(p.technicalSpecsJson).slice(0, 200)}`
+      `- ${p.name} (<a href='/en/${siloSlug}/products/${p.slug}'>${p.name}</a>) | HS: ${p.hsCode || "N/A"} | Container: ${p.containerCapacity || "40ft HC"} | Certs: ${p.certifications.join(", ")} | Specs: ${JSON.stringify(p.technicalSpecsJson).slice(0, 200)}`
   )
   .join("\n")}`
       : `No specific product SKU required; link naturally to <a href='${siloHref}'>${siloRow?.name || siloSlug}</a>.`;
@@ -935,6 +962,7 @@ Return ONLY JSON: {"contentHtml": "<p>...</p><h2>...</h2>..."}`,
     },
   });
 
+  const canonicalGuideUrl = `/en/${siloSlug}/guides/${created.slug}`;
   const cooldown = new Date(Date.now() + 21 * 86400000);
   if (targetKwId) {
     await prisma.seoKeywordTarget
@@ -943,7 +971,7 @@ Return ONLY JSON: {"contentHtml": "<p>...</p><h2>...</h2>..."}`,
         data: {
           urlCooldownUntil: cooldown,
           lastOptimizedAt: new Date(),
-          ...(passesHardGate ? { targetUrl: `/en/blog/${created.slug}` } : {}),
+          ...(passesHardGate ? { targetUrl: canonicalGuideUrl } : {}),
         },
       })
       .catch(() => {});
@@ -960,7 +988,7 @@ Return ONLY JSON: {"contentHtml": "<p>...</p><h2>...</h2>..."}`,
       actionType: isWildcard ? "WILDCARD_EXPERIMENT" : "SILO_GUIDE_PUBLISH",
       targetEntityType: "BLOG",
       targetEntityId: created.id,
-      targetUrl: `/en/blog/${created.slug}`,
+      targetUrl: canonicalGuideUrl,
       keyword: focusKeyword.slice(0, 188),
       templateKey: todayFormat.key,
       isWildcardExperiment: isWildcard,
@@ -987,14 +1015,14 @@ Return ONLY JSON: {"contentHtml": "<p>...</p><h2>...</h2>..."}`,
   });
 
   if (created.status === "published") {
-    const liveVerify = await verifyLivePublishedUrl(`/en/blog/${created.slug}`, {
+    const liveVerify = await verifyLivePublishedUrl(canonicalGuideUrl, {
       minWords: 550,
       checkCompliance: true,
     });
     if (!liveVerify.ok && liveVerify.httpStatus >= 200 && liveVerify.httpStatus < 500) {
       await suggest({
         kind: "ROLLBACK",
-        url: `/en/blog/${created.slug}`,
+        url: canonicalGuideUrl,
         reason: liveVerify.reasons.join(" | "),
         suggestion: "Yayın sonrası canlı HTTP kontrolünü inceleyin. Rehber yayında bırakıldı.",
       });
@@ -1003,7 +1031,7 @@ Return ONLY JSON: {"contentHtml": "<p>...</p><h2>...</h2>..."}`,
       entityType: "BLOG",
       entityId: created.id,
       siloSlug,
-      url: `/en/blog/${created.slug}`,
+      url: canonicalGuideUrl,
       title: created.title,
       bodyText: `${focusKeyword} ${created.excerpt} ${plainText(cleanHtml).slice(0, 600)}`,
     });
@@ -1014,7 +1042,7 @@ Return ONLY JSON: {"contentHtml": "<p>...</p><h2>...</h2>..."}`,
         blogId: created.id,
       }).catch(() => {});
     }
-    await submitUrlsToIndexNow([`/en/blog/${created.slug}`, "/en/blog", "/sitemap.xml"]).catch(() => {});
+    await submitUrlsToIndexNow([canonicalGuideUrl, `/en/blog/${created.slug}`, "/en/blog", "/sitemap.xml"]).catch(() => {});
   } else {
     return {
       ok: false,
@@ -1416,7 +1444,7 @@ export async function enrichThinProductsBatch(limit = 4): Promise<{
   for (const prod of eligible) {
     if (enriched >= limit) break;
     const siloSlug = prod.silo?.slug || "agricultural-machinery";
-    const url = `/en/products/${prod.slug}`;
+    const url = `/en/${siloSlug}/products/${prod.slug}`;
     if (!(await mayGenerate(url))) continue;
 
     let accepted: { html: string; faq: Array<{ question: string; answer: string }>; model: string } | null = null;
@@ -1531,7 +1559,7 @@ async function fillMissingCategoryGuides(): Promise<{ categoriesFilled: number; 
 
   for (const cat of thinCats) {
     const siloSlug = cat.silo?.slug || "agricultural-machinery";
-    const url = `/en/${siloSlug}/${cat.slug}`;
+    const url = `/en/${siloSlug}/category/${cat.slug}`;
     if (!(await mayGenerate(url))) continue;
 
     const aiRes = await runAzulAI({
@@ -1639,9 +1667,15 @@ async function runStrikingDistanceBooster(maxPages = 2): Promise<{ boosted: numb
 
   for (const item of ranked) {
     const parts = item.path.replace(/^\/+/, "").split("/");
-    if (parts[0] !== "en" || parts[1] !== "blog" || !parts[2]) continue;
+    const blogSlug =
+      parts[0] === "en" && parts[1] === "blog" && parts[2]
+        ? parts[2]
+        : parts[0] === "en" && parts[1] && parts[2] === "guides" && parts[3]
+          ? parts[3]
+          : null;
+    if (!blogSlug) continue;
     const blog = await prisma.blogPost.findUnique({
-      where: { slug: parts[2] },
+      where: { slug: blogSlug },
       include: { silo: { select: { slug: true } } },
     });
     if (!blog || blog.status !== "published" || !(await mayGenerate(item.path))) continue;
@@ -1718,7 +1752,7 @@ async function runBidirectionalInternalLinker(): Promise<{
   for (const post of recentPosts) {
     if (/data-seo-internal-links=['"]1['"]/.test(post.content)) continue;
     const siloSlug = post.silo?.slug || "agricultural-machinery";
-    const url = `/en/blog/${post.slug}`;
+    const url = `/en/${siloSlug}/guides/${post.slug}`;
     if (!(await mayAppendInternalLinks(url, "Silo içi ilgili B2B içerik linkleri"))) continue;
 
     try {

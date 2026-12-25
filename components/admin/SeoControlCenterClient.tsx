@@ -358,9 +358,27 @@ interface DashboardPayload {
   blogsInReview: Array<{
     id: string;
     slug: string;
+    siloSlug?: string;
     title: string;
     seoScore: number;
     updatedAt: string;
+  }>;
+  notFoundLogs?: Array<{
+    id: string;
+    path: string;
+    referrer?: string | null;
+    hitCount: number;
+    suggestedTarget?: string | null;
+    lastSeenAt: string;
+  }>;
+  urlRedirects?: Array<{
+    id: string;
+    fromPath: string;
+    toPath: string;
+    statusCode: number;
+    isActive: boolean;
+    hitCount: number;
+    reason?: string | null;
   }>;
   quota: {
     litellm: {
@@ -476,8 +494,10 @@ export function SeoControlCenterClient() {
   const [gsc90Rows, setGsc90Rows] = useState<DashboardPayload["gscLive"] | null>(null);
   const [gsc90Loading, setGsc90Loading] = useState(false);
 
-  // Voice Rule Editor
+  // Voice Rule Editor & 301 Redirect Manager
   const [ruleTitle, setRuleTitle] = useState("");
+  const [redirFrom, setRedirFrom] = useState("");
+  const [redirTo, setRedirTo] = useState("");
   const [ruleContent, setRuleContent] = useState("");
   const [ruleType, setRuleType] = useState<"DO" | "DONT" | "EXCLUSION" | "THRESHOLD">("DO");
   const [recording, setRecording] = useState(false);
@@ -1070,17 +1090,57 @@ export function SeoControlCenterClient() {
               </div>
 
               {(data.blogsInReview?.length || 0) > 0 && (
-                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-2">
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-2.5">
                   <p className="text-xs font-bold text-amber-900">
                     Kalite kapısında inceleme bekleyen B2B rehberler ({data.blogsInReview.length})
                   </p>
-                  <ul className="space-y-1 text-xs text-amber-900">
-                    {data.blogsInReview.map((b) => (
-                      <li key={b.id} className="flex flex-wrap justify-between gap-2">
-                        <span className="font-semibold">{b.title}</span>
-                        <span className="font-mono text-[11px]">/en/blog/{b.slug}</span>
-                      </li>
-                    ))}
+                  <ul className="space-y-2 text-xs text-amber-900">
+                    {data.blogsInReview.map((b) => {
+                      const guidePath = `/en/${b.siloSlug || "agricultural-machinery"}/guides/${b.slug}`;
+                      return (
+                        <li
+                          key={b.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 px-3 py-2"
+                        >
+                          <div>
+                            <p className="font-semibold text-[#101828]">{b.title}</p>
+                            <p className="font-mono text-[11px] text-[#667085]">
+                              {guidePath} • SEO Skoru: {b.seoScore}/100
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busy !== null}
+                              onClick={() =>
+                                runAction(
+                                  "approve_review_blog",
+                                  { blogId: b.id },
+                                  `"${b.title}" onaylanarak yayına alındı ve pgvector indeksine eklendi.`
+                                )
+                              }
+                              className="cursor-pointer rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                            >
+                              Onayla &amp; Yayınla
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy !== null}
+                              onClick={() =>
+                                runAction(
+                                  "delete_review_blog",
+                                  { blogId: b.id },
+                                  `"${b.title}" arşivlendi.`
+                                )
+                              }
+                              className="cursor-pointer rounded-md border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+                            >
+                              Arşivle
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               )}
@@ -1437,7 +1497,7 @@ export function SeoControlCenterClient() {
                       <td className="py-2 pr-3">
                         {c.pillar ? (
                           <a
-                            href={`/en/blog/${c.pillar.slug}`}
+                            href={`/en/${c.siloSlug}/guides/${c.pillar.slug}`}
                             target="_blank"
                             rel="noreferrer"
                             className="text-blue-600 underline"
@@ -1779,6 +1839,126 @@ export function SeoControlCenterClient() {
                   Açık kusur bulunmuyor veya henüz tarama yapılmadı.
                 </p>
               )}
+            </div>
+          </div>
+
+          {/* Canlı 404 Kırık URL İzleyici & 301 Kalıcı Yönlendirme Yöneticisi */}
+          <div className="lg:col-span-12 grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="rounded-2xl border border-[#EAECF0] bg-white p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[#101828]">
+                  Canlı 404 Kırık URL İzleyici ({data.notFoundLogs?.length || 0})
+                </h2>
+                <span className="text-[11px] text-[#667085]">
+                  3+ kez 404 dönenler pgvector ile otomatik eşleştirilir
+                </span>
+              </div>
+              <div className="max-h-60 overflow-y-auto divide-y divide-[#F2F4F7] text-xs">
+                {(data.notFoundLogs || []).map((nf) => (
+                  <div key={nf.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-mono font-semibold text-[#101828]">{nf.path}</p>
+                      <p className="text-[11px] text-[#667085]">
+                        {nf.hitCount} kez 404 • {new Date(nf.lastSeenAt).toLocaleDateString("tr-TR")}
+                        {nf.suggestedTarget ? ` → Öneri: ${nf.suggestedTarget}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRedirFrom(nf.path);
+                          if (nf.suggestedTarget) setRedirTo(nf.suggestedTarget);
+                        }}
+                        className="cursor-pointer rounded border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700"
+                      >
+                        301 Hazırla
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() =>
+                          runAction("resolve_404", { id: nf.id }, "404 kaydı çözüldü olarak işaretlendi.")
+                        }
+                        className="cursor-pointer rounded border border-[#D0D5DD] px-2 py-1 text-[11px] text-[#475467]"
+                      >
+                        Yoksay
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {(!data.notFoundLogs || data.notFoundLogs.length === 0) && (
+                  <p className="py-6 text-center text-xs text-[#667085]">
+                    Çözülmemiş kırık URL (404) kaydı yok.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[#EAECF0] bg-white p-5 space-y-3">
+              <h2 className="text-sm font-bold text-[#101828]">
+                Aktif 301 Kalıcı URL Yönlendirmeleri ({data.urlRedirects?.length || 0})
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  value={redirFrom}
+                  onChange={(e) => setRedirFrom(e.target.value)}
+                  placeholder="Eski yol (/old-path)"
+                  className="flex-1 min-w-[140px] rounded-lg border border-[#D0D5DD] px-2.5 py-1.5 text-xs font-mono"
+                />
+                <input
+                  value={redirTo}
+                  onChange={(e) => setRedirTo(e.target.value)}
+                  placeholder="Hedef yol (/en/agricultural-machinery)"
+                  className="flex-1 min-w-[180px] rounded-lg border border-[#D0D5DD] px-2.5 py-1.5 text-xs font-mono"
+                />
+                <button
+                  type="button"
+                  disabled={busy !== null || !redirFrom.trim() || !redirTo.trim()}
+                  onClick={async () => {
+                    await runAction(
+                      "add_url_redirect",
+                      { fromPath: redirFrom, toPath: redirTo, statusCode: 301 },
+                      `301 yönlendirme kaydedildi: ${redirFrom} → ${redirTo}`
+                    );
+                    setRedirFrom("");
+                    setRedirTo("");
+                  }}
+                  className="cursor-pointer inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>301 Ekle</span>
+                </button>
+              </div>
+              <div className="max-h-52 overflow-y-auto divide-y divide-[#F2F4F7] text-xs">
+                {(data.urlRedirects || []).map((rd) => (
+                  <div key={rd.id} className="py-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-[11px] text-[#101828]">
+                        {rd.fromPath} → <span className="text-blue-700 font-semibold">{rd.toPath}</span>
+                      </p>
+                      <p className="text-[10px] text-[#667085]">
+                        HTTP {rd.statusCode} • {rd.hitCount} yönlendirme
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() =>
+                        runAction("delete_url_redirect", { id: rd.id }, "Yönlendirme kaldırıldı.")
+                      }
+                      className="cursor-pointer text-rose-600 hover:text-rose-800 p-1"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+                {(!data.urlRedirects || data.urlRedirects.length === 0) && (
+                  <p className="py-6 text-center text-xs text-[#667085]">
+                    Henüz tanımlı 301 yönlendirme bulunmuyor.
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -3207,6 +3387,42 @@ export function SeoControlCenterClient() {
                     )}
                   </div>
                 ))}
+              </div>
+            </div>
+
+            {/* pgvector Öğrenilmiş Stratejik Hafıza Kasası (azul_seo_memories) */}
+            <div className="rounded-2xl border border-[#EAECF0] bg-white p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#101828]">
+                  <Brain className="h-4 w-4 text-blue-600" />
+                  <span>
+                    pgvector Öğrenilmiş Stratejik Hafıza Kasası ({data.memories?.length || 0})
+                  </span>
+                </h2>
+                <span className="font-mono text-[10px] text-[#667085]">azul_seo.azul_seo_memories</span>
+              </div>
+              <p className="text-xs text-[#667085]">
+                AI Konsey münazaralarından, 21 günlük GSC etki ölçümlerinden ve haftalık SEO saha araştırmalarından öğrenilen kalıcı vektör hafızalar tüm içerik üretimlerine enjekte edilir.
+              </p>
+              <div className="max-h-60 overflow-y-auto divide-y divide-[#F2F4F7] text-xs">
+                {(data.memories || []).map((m) => (
+                  <div key={m.id} className="py-2.5 space-y-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
+                        {m.category} • {m.siloSlug}
+                      </span>
+                      <span className="text-[10px] text-[#98A2B3]">
+                        {new Date(m.createdAt).toLocaleDateString("tr-TR")}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#344054]">{m.summary}</p>
+                  </div>
+                ))}
+                {(!data.memories || data.memories.length === 0) && (
+                  <p className="py-4 text-center text-xs text-[#667085]">
+                    İlk Konsey münazarası ve saha araştırması çalıştığında öğrenilmiş hafızalar burada listelenir.
+                  </p>
+                )}
               </div>
             </div>
           </div>

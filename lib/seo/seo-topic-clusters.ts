@@ -264,13 +264,13 @@ export async function refreshClusterLinks(): Promise<{
     if (pillarPost) {
       const box = `<div data-azul-cluster-links='1'><h3>Related ${esc(c.label)} Engineering Guides</h3><ul>${c.supports
         .slice(0, 6)
-        .map((s) => `<li><a href='/en/blog/${s.slug}'>${esc(s.title)}</a></li>`)
+        .map((s) => `<li><a href='/en/${c.siloSlug}/guides/${s.slug}'>${esc(s.title)}</a></li>`)
         .join("")}</ul></div>`;
       const stripped = pillarPost.content.replace(CLUSTER_BOX_RE, "").trim();
       const nextHtml = `${stripped}\n${box}`;
       if (
         nextHtml !== pillarPost.content &&
-        (await mayAppendInternalLinks(`/en/blog/${pillarPost.slug}`, `Cluster support links (${c.key})`))
+        (await mayAppendInternalLinks(`/en/${c.siloSlug}/guides/${pillarPost.slug}`, `Cluster support links (${c.key})`))
       ) {
         await prisma.blogPost.update({
           where: { id: pillarPost.id },
@@ -287,19 +287,23 @@ export async function refreshClusterLinks(): Promise<{
         select: { id: true, slug: true, content: true },
       });
       if (!supPost) continue;
-      if (supPost.content.includes(`/en/blog/${c.pillar.slug}`) && !CLUSTER_BOX_RE.test(supPost.content)) {
+      if (
+        (supPost.content.includes(`/en/${c.siloSlug}/guides/${c.pillar.slug}`) ||
+          supPost.content.includes(`/en/blog/${c.pillar.slug}`)) &&
+        !CLUSTER_BOX_RE.test(supPost.content)
+      ) {
         continue;
       }
       CLUSTER_BOX_RE.lastIndex = 0;
       const siblings = c.supports.filter((x) => x.id !== sup.id).slice(0, 2);
-      const box = `<div data-azul-cluster-links='1'><h3>Complete ${esc(c.label)} Reference</h3><ul><li><strong>Pillar Guide:</strong> <a href='/en/blog/${c.pillar.slug}'>${esc(c.pillar.title)}</a></li>${siblings
-        .map((s) => `<li><a href='/en/blog/${s.slug}'>${esc(s.title)}</a></li>`)
+      const box = `<div data-azul-cluster-links='1'><h3>Complete ${esc(c.label)} Reference</h3><ul><li><strong>Pillar Guide:</strong> <a href='/en/${c.siloSlug}/guides/${c.pillar.slug}'>${esc(c.pillar.title)}</a></li>${siblings
+        .map((s) => `<li><a href='/en/${c.siloSlug}/guides/${s.slug}'>${esc(s.title)}</a></li>`)
         .join("")}</ul></div>`;
       const stripped = supPost.content.replace(CLUSTER_BOX_RE, "").trim();
       const nextHtml = `${stripped}\n${box}`;
       if (
         nextHtml !== supPost.content &&
-        (await mayAppendInternalLinks(`/en/blog/${supPost.slug}`, `Cluster pillar link (${c.key})`))
+        (await mayAppendInternalLinks(`/en/${c.siloSlug}/guides/${supPost.slug}`, `Cluster pillar link (${c.key})`))
       ) {
         await prisma.blogPost.update({
           where: { id: supPost.id },

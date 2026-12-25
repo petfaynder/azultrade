@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Plus, Eye, Edit, Trash2, Search, Filter, X, Upload, MoreHorizontal, Sparkles, ShieldCheck } from "lucide-react"
+import { Plus, Eye, Edit, Trash2, Search, Filter, X, Upload, MoreHorizontal, Sparkles, ShieldCheck, Lock, Unlock } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   DropdownMenu,
@@ -50,6 +50,7 @@ interface ProductFormProps {
     badge: string
     status: string
     is_featured: boolean
+    is_seo_locked: boolean
     seo_info: {
       primary_keyword?: string;
       long_tail_keywords?: string[];
@@ -583,16 +584,31 @@ const ProductForm = ({
         </div>
       </div>
 
-      {/* Is Featured Checkbox */}
-      <div className="flex items-center space-x-2">
-        <input
-          type="checkbox"
-          id="is_featured"
-          checked={formData.is_featured}
-          onChange={(e) => setFormData({ ...formData, is_featured: e.target.checked })}
-          className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-        />
-        <Label htmlFor="is_featured">Mark as Featured Product</Label>
+      {/* Is Featured & SEO Autopilot Lock Checkboxes */}
+      <div className="flex flex-wrap items-center gap-6">
+        <div className="flex items-center space-x-2">
+          <input
+            type="checkbox"
+            id="is_featured"
+            checked={formData.is_featured}
+            onChange={(e) => setFormData({ ...formData, is_featured: e.target.checked })}
+            className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+          />
+          <Label htmlFor="is_featured">Mark as Featured Product</Label>
+        </div>
+
+        <div className="flex items-center space-x-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-1.5">
+          <input
+            type="checkbox"
+            id="is_seo_locked"
+            checked={formData.is_seo_locked}
+            onChange={(e) => setFormData({ ...formData, is_seo_locked: e.target.checked })}
+            className="h-4 w-4 text-amber-600 focus:ring-amber-500 border-gray-300 rounded"
+          />
+          <Label htmlFor="is_seo_locked" className="text-xs font-semibold text-amber-900 cursor-pointer">
+            SEO Kilidi (Otopilot bu ürünün başlık ve açıklamasını değiştirmesin)
+          </Label>
+        </div>
       </div>
 
       <div className="flex justify-end gap-2 pt-4">
@@ -668,6 +684,7 @@ export default function ProductClientPage({ initialProducts, initialCategories, 
     badge: "",
     status: "active",
     is_featured: false,
+    is_seo_locked: false,
     seo_info: null,
     structured_data: null,
   })
@@ -939,6 +956,7 @@ export default function ProductClientPage({ initialProducts, initialCategories, 
       badge: product.badge || "",
       status: product.status,
       is_featured: product.is_featured || false,
+      is_seo_locked: Boolean(product.is_seo_locked),
       seo_info: product.seo_info || null,
       structured_data: product.structured_data || null,
     })
@@ -971,6 +989,7 @@ export default function ProductClientPage({ initialProducts, initialCategories, 
       badge: "",
       status: "active",
       is_featured: false,
+      is_seo_locked: false,
       seo_info: null,
       structured_data: null,
     })
@@ -1090,6 +1109,74 @@ export default function ProductClientPage({ initialProducts, initialCategories, 
       toast({
         title: "Error",
         description: error instanceof Error ? error.message : "An unknown error occurred",
+        variant: "destructive",
+      })
+    }
+  }
+
+  const handleBulkSeoLock = async (lock: boolean) => {
+    try {
+      const response = await fetch("/api/admin/products/bulk-actions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: lock ? "lock_seo" : "unlock_seo",
+          productIds: selectedProductIds,
+        }),
+      })
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(errorData.error || "Failed to update SEO lock")
+      }
+      const updatedProductsResponse = await fetch("/api/products")
+      if (updatedProductsResponse.ok) {
+        setProducts(await updatedProductsResponse.json())
+      }
+      setSelectedProductIds([])
+      toast({
+        title: lock ? "SEO Kilidi Aktif" : "SEO Kilidi Kaldırıldı",
+        description: lock
+          ? `${selectedProductIds.length} ürün SEO Otopilot değişikliklerine karşı kilitlendi.`
+          : `${selectedProductIds.length} ürünün SEO kilidi açıldı.`,
+      })
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "SEO lock update failed",
+        variant: "destructive",
+      })
+    }
+  }
+
+  const handleToggleProductSeoLock = async (product: Product) => {
+    try {
+      const nextLock = !product.is_seo_locked
+      const response = await fetch("/api/admin/products/bulk-actions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: nextLock ? "lock_seo" : "unlock_seo",
+          productIds: [product.id],
+        }),
+      })
+      if (!response.ok) throw new Error("Failed to toggle SEO lock")
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === product.id
+            ? { ...p, is_seo_locked: nextLock, ai_seo_status: nextLock ? "LOCKED" : "APPROVED" }
+            : p
+        )
+      )
+      toast({
+        title: nextLock ? "Ürün SEO Kilidi Açıldı → Kilitli" : "Ürün SEO Kilidi Kaldırıldı",
+        description: nextLock
+          ? `"${product.name}" otopilot güncellemelerine karşı koruma altına alındı.`
+          : `"${product.name}" otopilot zenginleştirmelerine açıldı.`,
+      })
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to toggle SEO lock",
         variant: "destructive",
       })
     }
@@ -1231,6 +1318,13 @@ export default function ProductClientPage({ initialProducts, initialCategories, 
             <DropdownMenuContent>
               <DropdownMenuLabel>Actions</DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => handleBulkSeoLock(true)}>
+                SEO Kilitle (Otopilota Kapat)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleBulkSeoLock(false)}>
+                SEO Kilidini Aç (Otopilota İzin Ver)
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuItem onClick={handleBulkDelete} className="text-red-600 focus:text-red-600 focus:bg-red-50">
                 Delete Selected
               </DropdownMenuItem>
@@ -1289,11 +1383,18 @@ export default function ProductClientPage({ initialProducts, initialCategories, 
                       </div>
                       <div>
                         <div className="font-medium text-slate-900">{product.name}</div>
-                        {product.badge && (
-                          <Badge variant="secondary" className="mt-1">
-                            {product.badge}
-                          </Badge>
-                        )}
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {product.badge && (
+                            <Badge variant="secondary">
+                              {product.badge}
+                            </Badge>
+                          )}
+                          {product.is_seo_locked && (
+                            <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 text-[10px]">
+                              SEO Kilitli
+                            </Badge>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </TableCell>
@@ -1341,6 +1442,19 @@ export default function ProductClientPage({ initialProducts, initialCategories, 
                         }
                       >
                         <Eye className="h-4 w-4 text-blue-600" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        title={product.is_seo_locked ? "SEO Kilidini Aç" : "SEO Otopilot Kilitle"}
+                        className="hover:bg-amber-50"
+                        onClick={() => handleToggleProductSeoLock(product)}
+                      >
+                        {product.is_seo_locked ? (
+                          <Lock className="h-4 w-4 text-amber-600" />
+                        ) : (
+                          <Unlock className="h-4 w-4 text-slate-400" />
+                        )}
                       </Button>
                       <Button
                         variant="ghost"

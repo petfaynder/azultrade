@@ -117,6 +117,8 @@ export interface Product {
   created_at: string;
   updated_at: string;
   is_featured?: boolean;
+  is_seo_locked?: boolean;
+  ai_seo_status?: string;
   meta_title?: string | null;
   meta_description?: string | null;
   seo_info?: SeoInfo | null;
@@ -586,6 +588,8 @@ export async function getProducts(filters?: {
             created_at: r.createdAt.toISOString(),
             updated_at: r.updatedAt.toISOString(),
             is_featured: r.isFeatured,
+            is_seo_locked: r.isSeoLocked,
+            ai_seo_status: r.aiSeoStatus,
             meta_title: loc?.seoTitle || r.metaTitle,
             meta_description: loc?.seoDescription || r.metaDescription,
             seo_info: {
@@ -686,6 +690,8 @@ export async function getProducts(filters?: {
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       is_featured: p.isFeatured,
+      is_seo_locked: false,
+      ai_seo_status: "PENDING",
       meta_title: p.metaTitle,
       meta_description: p.metaDescription,
       seo_info: {
@@ -790,6 +796,8 @@ export async function createProduct(input: Record<string, unknown>): Promise<Pro
       badge: input.badge ? String(input.badge) : null,
       status: String(input.status || "active"),
       isFeatured: Boolean(input.is_featured),
+      isSeoLocked: Boolean(input.is_seo_locked),
+      ...(input.is_seo_locked ? { aiSeoStatus: "LOCKED" } : {}),
       metaTitle: input.meta_title ? String(input.meta_title) : null,
       metaDescription: input.meta_description
         ? String(input.meta_description)
@@ -843,6 +851,12 @@ export async function updateProduct(id: string, input: Record<string, unknown>):
       ...(input.badge !== undefined ? { badge: input.badge ? String(input.badge) : null } : {}),
       ...(input.status !== undefined ? { status: String(input.status) } : {}),
       ...(input.is_featured !== undefined ? { isFeatured: Boolean(input.is_featured) } : {}),
+      ...(input.is_seo_locked !== undefined
+        ? {
+            isSeoLocked: Boolean(input.is_seo_locked),
+            aiSeoStatus: Boolean(input.is_seo_locked) ? "LOCKED" : "APPROVED",
+          }
+        : {}),
       ...(input.meta_title !== undefined ? { metaTitle: input.meta_title ? String(input.meta_title) : null } : {}),
       ...(input.meta_description !== undefined
         ? { metaDescription: input.meta_description ? String(input.meta_description) : null }

@@ -234,18 +234,22 @@ export async function runAutonomousLiveSentinelShift(): Promise<Record<string, u
       if (!isDatabaseConfigured()) return { checked: 0, anomalies: 0 };
       const [silos, prods, blogs] = await Promise.all([
         prisma.silo.findMany({ where: { isActive: true }, select: { slug: true }, take: 4 }),
-        prisma.product.findMany({ where: { status: "active" }, select: { slug: true }, take: 4 }),
+        prisma.product.findMany({
+          where: { status: "active" },
+          select: { slug: true, silo: { select: { slug: true } } },
+          take: 4,
+        }),
         prisma.blogPost.findMany({
           where: { status: "published" },
           orderBy: { publishDate: "desc" },
-          select: { slug: true },
+          select: { slug: true, silo: { select: { slug: true } } },
           take: 4,
         }),
       ]);
       const urls = [
         ...silos.map((s) => `/en/${s.slug}`),
-        ...prods.map((p) => `/en/products/${p.slug}`),
-        ...blogs.map((b) => `/en/blog/${b.slug}`),
+        ...prods.map((p) => `/en/${p.silo?.slug || "agricultural-machinery"}/products/${p.slug}`),
+        ...blogs.map((b) => `/en/${b.silo?.slug || "agricultural-machinery"}/guides/${b.slug}`),
       ];
       let anomalies = 0;
       const notes: string[] = [];

@@ -81,6 +81,10 @@ import {
 } from "@/lib/seo/seo-link-opportunities";
 import { readRunLogs } from "@/lib/seo/seo-run-log";
 import { aggregatePairs } from "@/lib/seo/seo-daily";
+import { indexContentNow } from "@/lib/ai/model-watchdog";
+import { submitUrlsToIndexNow } from "@/lib/seo/indexnow";
+import { plainText } from "@/lib/seo/seo-content-quality";
+import { invalidateRedirectMapCache } from "@/lib/seo/redirect-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -153,10 +157,13 @@ export async function GET(request: NextRequest) {
       let blogsInReview: Array<{
         id: string;
         slug: string;
+        siloSlug: string;
         title: string;
         seoScore: number;
         updatedAt: Date;
       }> = [];
+      let notFoundLogs: Awaited<ReturnType<typeof prisma.notFoundLog.findMany>> = [];
+      let urlRedirects: Awaited<ReturnType<typeof prisma.urlRedirect.findMany>> = [];
 
       if (isDatabaseConfigured()) {
         const [
@@ -170,6 +177,8 @@ export async function GET(request: NextRequest) {
           dbPr,
           dbBl,
           dbReviewBlogs,
+          db404s,
+          dbRedirects,
         ] = await Promise.all([
           prisma.seoSiteAuditRun
             .findFirst({
@@ -217,7 +226,27 @@ export async function GET(request: NextRequest) {
               where: { status: "in_review" },
               orderBy: { updatedAt: "desc" },
               take: 12,
-              select: { id: true, slug: true, title: true, seoScore: true, updatedAt: true },
+              select: {
+                id: true,
+                slug: true,
+                title: true,
+                seoScore: true,
+                updatedAt: true,
+                silo: { select: { slug: true } },
+              },
+            })
+            .catch(() => []),
+          prisma.notFoundLog
+            .findMany({
+              where: { resolved: false },
+              orderBy: [{ hitCount: "desc" }, { lastSeenAt: "desc" }],
+              take: 30,
+            })
+            .catch(() => []),
+          prisma.urlRedirect
+            .findMany({
+              orderBy: [{ hitCount: "desc" }, { createdAt: "desc" }],
+              take: 40,
             })
             .catch(() => []),
         ]);
@@ -231,7 +260,16 @@ export async function GET(request: NextRequest) {
         geoProbes = dbGeo;
         prDrafts = dbPr;
         backlinks = dbBl;
-        blogsInReview = dbReviewBlogs;
+        blogsInReview = dbReviewBlogs.map((b) => ({
+          id: b.id,
+          slug: b.slug,
+          siloSlug: b.silo?.slug || "agricultural-machinery",
+          title: b.title,
+          seoScore: b.seoScore,
+          updatedAt: b.updatedAt,
+        }));
+        notFoundLogs = db404s;
+        urlRedirects = dbRedirects;
       }
 
       const auditSummary = (latestAuditRecord?.summaryJson as {
@@ -410,9 +448,27 @@ export async function GET(request: NextRequest) {
         blogsInReview: blogsInReview.map((b) => ({
           id: b.id,
           slug: b.slug,
+          siloSlug: b.siloSlug,
           title: b.title,
           seoScore: b.seoScore,
           updatedAt: b.updatedAt.toISOString(),
+        })),
+        notFoundLogs: notFoundLogs.map((n) => ({
+          id: n.id,
+          path: n.path,
+          referrer: n.referrer,
+          hitCount: n.hitCount,
+          suggestedTarget: n.suggestedTarget,
+          lastSeenAt: n.lastSeenAt.toISOString(),
+        })),
+        urlRedirects: urlRedirects.map((r) => ({
+          id: r.id,
+          fromPath: r.fromPath,
+          toPath: r.toPath,
+          statusCode: r.statusCode,
+          isActive: r.isActive,
+          hitCount: r.hitCount,
+          reason: r.reason,
         })),
         quota: {
           litellm: litellmQuota,
@@ -788,6 +844,122 @@ export async function POST(request: NextRequest) {
 
           case "delete_rule": {
             await deleteAzulRule(String(body.id || ""));
+            return NextResponse.json({ ok: true });
+          }
+
+          case "approve_review_blog": {
+            const blogId = String(body.blogId || "").trim();
+            if (!blogId || !isDatabaseConfigured()) {
+              return NextResponse.json({ ok: false, error: "Geçersiz rehber ID." }, { status: 400 });
+            }
+            const blog = await prisma.blogPost.findUnique({
+              where: { id: blogId },
+              include: { silo: { select: { slug: true } } },
+            });
+            if (!blog) {
+              return NextResponse.json({ ok: false, error: "Rehber bulunamadı." }, { status: 404 });
+            }
+            const siloSlug = blog.silo?.slug || "agricultural-machinery";
+            const canonicalUrl = `/en/${siloSlug}/guides/${blog.slug}`;
+            await prisma.blogPost.update({
+              where: { id: blog.id },
+              data: { status: "published", publishDate: new Date() },
+            });
+            await prisma.seoAutonomousAction
+              .updateMany({
+                where: { targetEntityType: "BLOG", targetEntityId: blog.id, status: "IN_REVIEW" },
+                data: { status: "APPLIED_OBSERVING" },
+              })
+              .catch(() => {});
+            await indexContentNow({
+              entityType: "BLOG",
+              entityId: blog.id,
+              siloSlug,
+              url: canonicalUrl,
+              title: blog.title,
+              bodyText: `${blog.focusKeyword || ""} ${blog.excerpt} ${plainText(blog.content).slice(0, 600)}`,
+            }).catch(() => {});
+            await submitUrlsToIndexNow([canonicalUrl, `/en/blog/${blog.slug}`, "/sitemap.xml"]).catch(
+              () => {}
+            );
+            return NextResponse.json({ ok: true, url: canonicalUrl });
+          }
+
+          case "delete_review_blog": {
+            const blogId = String(body.blogId || "").trim();
+            if (!blogId || !isDatabaseConfigured()) {
+              return NextResponse.json({ ok: false, error: "Geçersiz rehber ID." }, { status: 400 });
+            }
+            await prisma.blogPost.update({
+              where: { id: blogId },
+              data: { status: "archived" },
+            });
+            return NextResponse.json({ ok: true });
+          }
+
+          case "add_url_redirect": {
+            if (!isDatabaseConfigured()) {
+              return NextResponse.json({ ok: false, error: "Veritabanı kapalı." }, { status: 400 });
+            }
+            const rawFrom = String(body.fromPath || "").trim().split(/[?#]/)[0];
+            const rawTo = String(body.toPath || "").trim();
+            const fromPath =
+              rawFrom.length > 1 && rawFrom.endsWith("/") ? rawFrom.slice(0, -1) : rawFrom;
+            if (
+              !fromPath.startsWith("/") ||
+              fromPath.startsWith("/admin") ||
+              fromPath.startsWith("/api") ||
+              !rawTo ||
+              (!rawTo.startsWith("/") && !/^https?:\/\//i.test(rawTo)) ||
+              fromPath === rawTo
+            ) {
+              return NextResponse.json(
+                { ok: false, error: "Geçerli bir kaynak (/eski-yol) ve hedef (/en/...) girin." },
+                { status: 400 }
+              );
+            }
+            const statusCode = Number(body.statusCode) === 302 ? 302 : 301;
+            const redirect = await prisma.urlRedirect.upsert({
+              where: { fromPath },
+              create: {
+                fromPath,
+                toPath: rawTo,
+                statusCode,
+                isActive: true,
+                reason: body.reason ? String(body.reason).slice(0, 240) : "Admin 301 Yönlendirme",
+              },
+              update: {
+                toPath: rawTo,
+                statusCode,
+                isActive: true,
+              },
+            });
+            await prisma.notFoundLog
+              .updateMany({
+                where: { path: { in: [fromPath, `${fromPath}/`] } },
+                data: { resolved: true, suggestedTarget: rawTo },
+              })
+              .catch(() => {});
+            invalidateRedirectMapCache();
+            return NextResponse.json({ ok: true, redirect });
+          }
+
+          case "delete_url_redirect": {
+            const id = String(body.id || "").trim();
+            if (id && isDatabaseConfigured()) {
+              await prisma.urlRedirect.delete({ where: { id } }).catch(() => {});
+              invalidateRedirectMapCache();
+            }
+            return NextResponse.json({ ok: true });
+          }
+
+          case "resolve_404": {
+            const id = String(body.id || "").trim();
+            if (id && isDatabaseConfigured()) {
+              await prisma.notFoundLog
+                .update({ where: { id }, data: { resolved: true } })
+                .catch(() => {});
+            }
             return NextResponse.json({ ok: true });
           }
 

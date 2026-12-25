@@ -11,11 +11,13 @@ import {
   scrubConfidentialManufacturerNames,
 } from "../lib/ai/b2b-export-compliance";
 import { classifyTopic, getTaxonomyByKey } from "../lib/seo/seo-topic-clusters";
-import { validateMeta } from "../lib/seo/seo-content-quality";
+import { sanitizeInternalLinks, validateMeta } from "../lib/seo/seo-content-quality";
 import { guardReasons } from "../lib/seo/seo-review";
 import { schedule, trackingConfig } from "../lib/seo/seo-standard";
 import { reportPeriod } from "../lib/report-calendar";
 import { ALLOWED_STRATEGY_KEYS } from "../lib/ai/seo-council";
+import { detectAiReferrer } from "../lib/seo/ai-attribution";
+import { INITIAL_CATEGORIES, INITIAL_PRODUCTS, INITIAL_SILOS } from "../lib/seed-data";
 
 async function runAllTests() {
   console.log("▶ 1. Site Profile & Multi-Site Schema Isolation...");
@@ -174,7 +176,64 @@ async function runAllTests() {
   assert.equal(lm.end, "2026-11-30");
   assert.equal(ALLOWED_STRATEGY_KEYS.has("blog:pillar"), true);
 
-  console.log("✅ ALL 6 ENTERPRISE B2B SEO & CONFIDENTIALITY VERIFICATION SUITES PASSED!");
+  console.log("▶ 7. Canonical Route Sanitizer, Legacy Category Rewrite & 100% Silo Isolation...");
+  const realCatSlugs = new Set(INITIAL_CATEGORIES.map((c) => c.slug));
+  const realSiloSlugs = new Set(INITIAL_SILOS.map((s) => s.slug));
+  for (const tax of site().taxonomy) {
+    assert.equal(
+      realSiloSlugs.has(tax.siloSlug),
+      true,
+      `Taxonomy "${tax.key}" has invalid siloSlug "${tax.siloSlug}"`
+    );
+    assert.equal(
+      realCatSlugs.has(tax.catHint),
+      true,
+      `Taxonomy "${tax.key}" catHint "${tax.catHint}" does NOT exist in INITIAL_CATEGORIES!`
+    );
+  }
+
+  const agriProd = INITIAL_PRODUCTS.find((p) => p.siloId === "silo-agri-machinery")!;
+  const foodProd = INITIAL_PRODUCTS.find((p) => p.siloId === "silo-food-commodities")!;
+  const rawHtml = [
+    `<a href="/en/agricultural-machinery/category/feed-mixers-livestock-equipment">Valid Category</a>`,
+    `<a href="/en/agricultural-machinery/feed-mixers-livestock-equipment">Legacy Category Path</a>`,
+    `<a href="/en/agricultural-machinery/products/${agriProd.slug}">Valid Silo Product</a>`,
+    `<a href="/en/food-commodities/products/${foodProd.slug}">Cross-Silo Food Product</a>`,
+    `<a href="/en/agricultural-machinery/non-existent-hallucinated-url">Hallucinated 404</a>`,
+    `<a href="/en/contact">Neutral Corporate Contact</a>`,
+  ].join(" ");
+
+  const sanitized = await sanitizeInternalLinks(rawHtml, "agricultural-machinery");
+  assert.ok(
+    sanitized.html.includes(`href='/en/agricultural-machinery/category/feed-mixers-livestock-equipment'`),
+    "Must preserve and canonicalize /category/ URLs!"
+  );
+  assert.ok(
+    !sanitized.html.includes(`href='/en/agricultural-machinery/feed-mixers-livestock-equipment'`),
+    "Must rewrite legacy category URL without /category/ segment!"
+  );
+  assert.ok(
+    sanitized.html.includes(`href='/en/agricultural-machinery/products/${agriProd.slug}'`),
+    "Must preserve same-silo product link!"
+  );
+  assert.ok(
+    !sanitized.html.includes(foodProd.slug),
+    "Must strip cross-silo food link from agricultural-machinery content!"
+  );
+  assert.equal(sanitized.crossSiloRemoved, 1, "Must count 1 cross-silo removal!");
+  assert.equal(sanitized.removed, 2, "Must count 2 total removals (1 cross-silo + 1 hallucinated 404)!");
+  assert.ok(sanitized.html.includes(`href='/en/contact'`), "Must keep neutral corporate /en/contact link!");
+
+  console.log("▶ 8. AI Search Engine Referrer Attribution (ChatGPT, Perplexity, Claude, Gemini, AIO)...");
+  assert.equal(detectAiReferrer("https://chatgpt.com/c/12345", null), "chatgpt");
+  assert.equal(detectAiReferrer("https://www.perplexity.ai/search/tmr", null), "perplexity");
+  assert.equal(detectAiReferrer("https://claude.ai/chat/abc", null), "claude");
+  assert.equal(detectAiReferrer("https://gemini.google.com/app", null), "gemini");
+  assert.equal(detectAiReferrer(null, "chatgpt.com"), "chatgpt");
+  assert.equal(detectAiReferrer(null, "google_aio"), "google_aio");
+  assert.equal(detectAiReferrer("https://www.google.com/search?q=tmr", null), null);
+
+  console.log("✅ ALL 8 ENTERPRISE B2B SEO, ROUTE & CONFIDENTIALITY VERIFICATION SUITES PASSED!");
 }
 
 runAllTests().catch((err) => {

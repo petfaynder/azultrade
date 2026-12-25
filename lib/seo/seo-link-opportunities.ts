@@ -129,10 +129,11 @@ async function draftPitchForLead(lead: LinkOpportunityItem): Promise<LinkOpportu
     const pillar = await prisma.blogPost.findFirst({
       where: { status: "published" },
       orderBy: [{ isPillarPage: "desc" }, { views: "desc" }],
-      select: { slug: true, title: true },
+      select: { slug: true, title: true, silo: { select: { slug: true } } },
     });
     if (pillar) {
-      bestTargetUrl = `${baseUrl}/en/blog/${pillar.slug}`;
+      const sSlug = pillar.silo?.slug || "agricultural-machinery";
+      bestTargetUrl = `${baseUrl}/en/${sSlug}/guides/${pillar.slug}`;
       resourceTitle = pillar.title;
     }
   }
