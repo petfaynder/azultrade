@@ -1,4 +1,3 @@
-import "server-only";
 import { SITE_URL } from "@/lib/site-config";
 
 export async function submitUrlsToIndexNow(urls: string[]): Promise<{

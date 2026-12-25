@@ -168,7 +168,10 @@ model Product {
   relatedTopics            String[] @default([])
   structuredDataJson       Json?
   translationsJson         Json?    // Localized { ar, fr, es, ru }
+  isSeoLocked              Boolean  @default(false)
+  seoDraftJson             Json?
   aiSeoStatus              String   @default("PENDING") @db.VarChar(32)
+  lastAiProcessedAt        DateTime?
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
 
@@ -244,6 +247,9 @@ model BlogPost {
   readTime           String   @default("7 min read") @db.VarChar(40)
   relatedProductsJson Json    @default("[]") // [{ id, name, slug, siloSlug }]
   translationsJson   Json?
+  isPillarPage       Boolean  @default(false)
+  seoScore           Int      @default(82)
+  contentUpdatedAt   DateTime?
   createdByCouncil   Boolean  @default(false)
   criticScore        Decimal? @db.Decimal(4, 2)
   createdAt          DateTime @default(now())
@@ -278,6 +284,8 @@ model Quote {
   status              String      @default("pending") @db.VarChar(32) // pending | proforma_sent | negotiating | won | archived
   adminNotes          String?     @db.Text
   ipAddress           String?     @db.VarChar(64)
+  aiReferrerSource    String?     @db.VarChar(64) // chatgpt | perplexity | claude | gemini | google_aio
+  landingPage         String?     @db.VarChar(255)
   createdAt           DateTime    @default(now())
   updatedAt           DateTime    @updatedAt
 
@@ -317,6 +325,8 @@ model ContactMessage {
   messageContent String   @db.Text
   status         String   @default("Yeni") @db.VarChar(32) // Yeni | Okundu | Cevaplandı | Arşivlendi
   ipAddress      String?  @db.VarChar(64)
+  aiReferrerSource String? @db.VarChar(64)
+  landingPage    String?  @db.VarChar(255)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -357,6 +367,7 @@ model SeoKeywordTarget {
   cpcUsd              Decimal?          @db.Decimal(10, 2)
   keywordDifficulty   Int               @default(25)
   opportunityScore    Decimal           @default(0) @db.Decimal(6, 2)
+  catalogMatchScore   Decimal           @default(0) @db.Decimal(4, 2)
   targetUrl           String?           @db.VarChar(255)
   targetEntityType    String?           @db.VarChar(32)
   targetEntityId      String?           @db.VarChar(64)
@@ -427,6 +438,7 @@ model SeoAutonomousAction {
   keyword              String?   @db.VarChar(191)
   templateKey          String?   @db.VarChar(64)
   isWildcardExperiment Boolean   @default(false)
+  providerModel        String?   @db.VarChar(120)
   makerModel           String?   @db.VarChar(120)
   criticModel          String?   @db.VarChar(120)
   criticScore          Decimal?  @db.Decimal(4, 2)
@@ -469,13 +481,15 @@ model SeoSiteAuditRun {
   id              String          @id @default(cuid())
   triggerSource   String          @default("MANUAL") @db.VarChar(32)
   pagesScanned    Int             @default(0)
-  overallScore    Int             @default(0)
-  metaScore       Int             @default(0)
-  contentScore    Int             @default(0)
-  b2bSpecsScore   Int             @default(0)
-  schemaScore     Int             @default(0)
-  siloIsolationScore Int          @default(0)
-  complianceScore Int             @default(0) // Checks zero supplier leaks & valid certificates
+  overallScore       Int             @default(0)
+  metaScore          Int             @default(0)
+  contentScore       Int             @default(0)
+  mediaScore         Int             @default(0)
+  b2bSpecsScore      Int             @default(0)
+  schemaScore        Int             @default(0)
+  crawlScore         Int             @default(0)
+  siloIsolationScore Int             @default(0)
+  complianceScore    Int             @default(0) // Checks zero supplier leaks & valid certificates
   openIssuesCount Int             @default(0)
   autoFixedCount  Int             @default(0)
   summaryJson     Json?
@@ -512,6 +526,7 @@ model SeoAuditIssue {
 model GeoVisibilityProbe {
   id              String   @id @default(cuid())
   siloSlug        String   @default("agricultural-machinery") @db.VarChar(120)
+  category        String   @default("agricultural-machinery") @db.VarChar(120)
   targetMarket    String   @default("Global") @db.VarChar(80)
   promptText      String   @db.VarChar(300)
   providerModel   String   @db.VarChar(120)
@@ -523,6 +538,7 @@ model GeoVisibilityProbe {
   createdAt       DateTime @default(now())
 
   @@index([siloSlug, createdAt])
+  @@index([createdAt])
 }
 
 model SeoCouncilSession {
@@ -539,6 +555,7 @@ model SeoCouncilSession {
   criticScore            Decimal? @db.Decimal(4, 2)
   approved               Boolean  @default(false)
   strategicOverridesJson Json?
+  wildcardProposalsJson  Json?
   memoryLearned          String?  @db.Text
   createdAt              DateTime @default(now())
 
@@ -557,4 +574,135 @@ model SeoRunLog {
   errorMessage String?   @db.Text
 
   @@index([shiftType, startedAt])
+}
+
+model SeoSearchDay {
+  day       DateTime @db.Date
+  scope     String   @db.VarChar(24) // site | page | query | pair
+  payload   Json
+  truncated Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@id([day, scope])
+  @@index([scope, day])
+}
+
+model SeoProviderTask {
+  key        String    @id @db.VarChar(80)
+  kind       String    @db.VarChar(16) // SERP | VOLUME | COMPETITOR | BACKLINK | GEO_WEB
+  state      String    @db.VarChar(20) // POSTED | SUBMITTING | DONE | FAILED | UNKNOWN
+  providerId String?   @unique @db.VarChar(64)
+  request    Json
+  result     Json?
+  reserved   Int       @default(0) // millionths of USD
+  charged    Int?
+  nextPoll   DateTime?
+  note       String?   @db.VarChar(255)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([state, nextPoll])
+  @@index([createdAt])
+}
+
+model SeoMonthlyReport {
+  id                      String    @id @default(cuid())
+  periodLabel             String    @db.VarChar(120)
+  startDate               DateTime  @default(now())
+  endDate                 DateTime  @default(now())
+  formatType              String    @default("CLIENT_PDF") @db.VarChar(32) // CLIENT_PDF | INTERNAL_TECH
+  title                   String    @db.VarChar(220)
+  executiveSummary        String    @db.Text
+  metricsJson             Json
+  sectionsJson            Json
+  supplyOpportunitiesJson Json?
+  generatedByModel        String?   @db.VarChar(120)
+  emailedTo               String?   @db.VarChar(191)
+  emailedAt               DateTime?
+  createdAt               DateTime  @default(now())
+
+  @@index([formatType, createdAt])
+}
+
+model SeoPrCampaignDraft {
+  id                    String   @id @default(cuid())
+  siloSlug              String?  @db.VarChar(120)
+  platform              String   @db.VarChar(48) // TRADE_PORTAL | MEDIUM | SUBSTACK | LINKEDIN_PULSE | WHITEPRESS | COLLABORATOR | R10
+  title                 String   @db.VarChar(220)
+  targetUrl             String   @db.VarChar(255)
+  anchorText            String   @db.VarChar(150)
+  anchorCategory        String   @default("BRAND_URL") @db.VarChar(32) // BRAND_URL | NATURAL_PHRASE | TARGET_KEYWORD
+  externalAuthorityLink String?  @db.VarChar(255)
+  contentHtml           String   @db.Text
+  providerModel         String?  @db.VarChar(120)
+  estimatedCostUsd      Decimal? @db.Decimal(10, 2)
+  status                String   @default("READY") @db.VarChar(32) // READY | SUBMITTED | PUBLISHED | REJECTED
+  publishedUrl          String?  @db.VarChar(500)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([status, platform])
+}
+
+model SeoBacklinkMonitor {
+  id             String    @id @default(cuid())
+  sourceUrl      String    @unique @db.VarChar(500)
+  sourceDomain   String    @default("") @db.VarChar(120)
+  targetUrl      String    @db.VarChar(255)
+  expectedAnchor String?   @db.VarChar(150)
+  platform       String    @default("EXTERNAL") @db.VarChar(48)
+  costUsd        Decimal?  @db.Decimal(10, 2)
+  httpStatus     Int?
+  linkFound      Boolean   @default(true)
+  isDofollow     Boolean   @default(true)
+  status         String    @default("ALIVE") @db.VarChar(32) // ALIVE | NOFOLLOW_CHANGED | LINK_REMOVED | PAGE_404 | UNREACHABLE
+  lastCheckedAt  DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status, lastCheckedAt])
+}
+
+model SiteVisitSession {
+  id               String   @id @default(cuid())
+  sessionKey       String   @unique @db.VarChar(80)
+  landingPage      String   @db.VarChar(255)
+  referrer         String?  @db.VarChar(500)
+  utmSource        String?  @db.VarChar(80)
+  aiReferrerSource String?  @db.VarChar(64) // chatgpt | perplexity | claude | gemini | copilot
+  country          String?  @db.VarChar(16)
+  locale           String   @default("en") @db.VarChar(12)
+  pageViews        Int      @default(1)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([createdAt])
+  @@index([aiReferrerSource])
+}
+
+model NotFoundLog {
+  id              String   @id @default(cuid())
+  path            String   @unique @db.VarChar(255)
+  referrer        String?  @db.VarChar(500)
+  hitCount        Int      @default(1)
+  resolved        Boolean  @default(false)
+  suggestedTarget String?  @db.VarChar(255)
+  firstSeenAt     DateTime @default(now())
+  lastSeenAt      DateTime @updatedAt
+
+  @@index([resolved, hitCount])
+}
+
+model UrlRedirect {
+  id         String   @id @default(cuid())
+  fromPath   String   @unique @db.VarChar(255)
+  toPath     String   @db.VarChar(255)
+  statusCode Int      @default(301)
+  isActive   Boolean  @default(true)
+  reason     String?  @db.VarChar(255)
+  hitCount   Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([isActive])
 }

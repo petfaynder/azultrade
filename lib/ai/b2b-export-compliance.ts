@@ -1,4 +1,3 @@
-import "server-only";
 import { getConfidentialManufacturerNames } from "@/lib/database";
 
 /**
@@ -7,7 +6,8 @@ import { getConfidentialManufacturerNames } from "@/lib/database";
  * 1. Zero Confidential Supplier / Factory Name Leaks (prevents buyers from bypassing Azul Global Trade).
  * 2. Zero Unverified / Hallucinated Certifications (blocks UL, ASME, EPA Tier-4, FDA Medical claims unless explicitly certified).
  * 3. Zero Binding Freight / Tariff Guarantees (customs duties & transit days must never be promised as fixed legal guarantees).
- * 4. Zero Internal Infrastructure Leaks in Client Reports (hides botas-litellm, pgvector, dataforseo, serpbear).
+ * 4. Zero Amura / Adult / TR-B2C Cross-Domain Contamination.
+ * 5. Zero Internal Infrastructure Leaks in Public Copy & Client PDF Reports.
  */
 
 export interface B2bComplianceViolation {
@@ -15,6 +15,7 @@ export interface B2bComplianceViolation {
     | "CONFIDENTIAL_MANUFACTURER_LEAK"
     | "UNVERIFIED_CERTIFICATION_CLAIM"
     | "ILLEGAL_BINDING_TARIFF_GUARANTEE"
+    | "CROSS_DOMAIN_CONTAMINATION"
     | "INTERNAL_INFRA_SECRET_LEAK";
   severity: "CRITICAL" | "WARNING";
   matched: string;
@@ -59,18 +60,67 @@ const BINDING_TARIFF_PATTERNS: Array<{ re: RegExp; advice: string }> = [
   },
 ];
 
+const CROSS_DOMAIN_PATTERNS: Array<{ re: RegExp; advice: string }> = [
+  {
+    re: unicodeWordBoundary(
+      String.raw`amura|amuraerotik|erotik\s*shop|gizli\s*kargo|gizli\s*paketleme|t[iİ]tck|vibrat[oö]r|cinsel\s*sa[gğ]l[iı]k`
+    ),
+    advice:
+      "Cross-Domain Contamination Blocked: Never use consumer/adult e-commerce terminology inside Azul Global Trade B2B export content.",
+  },
+];
+
 const INFRA_SECRET_PATTERNS: Array<{ re: RegExp; advice: string }> = [
   {
-    re: unicodeWordBoundary(String.raw`botas-litellm|botas_ai|amura_seo|azul_seo|pgvector|dataforseo|serpbear`),
+    re: unicodeWordBoundary(
+      String.raw`botas-litellm|botas_ai|amura_seo|azul_seo|pgvector|dataforseo|serpbear|litellm`
+    ),
     advice: "Internal AI/SEO infrastructure identifier cannot appear in public or client-facing text.",
   },
 ];
+
+export function extractConfidentialTokens(confidentialNames: string[]): string[] {
+  const out = new Set<string>();
+  const genericWords =
+    /\b(OEM|Partner|Line|Export|Turkish|Machinery|Machine|Machines|Co\.|Industries|Industrial|Union|Mill|Mills|Heavy|Tech|Tools|Factory|Plant|Plants|Group|Ltd|AS|A\.S\.|Sanayi|Ticaret|Konya|Ankara|Istanbul|Izmir|Bursa|Aydin|Aegean|Mersin|Adana|Kayseri|Gaziantep|Denizli|Afyon|Manisa|Sakarya|Kocaeli|Turkey|Anatolia|Anatolian|Division|Systems)\b/gi;
+
+  for (const fullMfg of confidentialNames) {
+    if (!fullMfg || !fullMfg.trim()) continue;
+    out.add(fullMfg.trim());
+    const cleanFull = fullMfg.replace(genericWords, " ").replace(/\s+/g, " ").trim();
+    for (const part of cleanFull.split(/[\/,&|()\-]+/)) {
+      const s = part.trim();
+      if (s.length >= 4) {
+        out.add(s);
+        for (const word of s.split(/\s+/)) {
+          if (word.length >= 5) out.add(word);
+        }
+      }
+    }
+  }
+  return [...out];
+}
+
+export function scrubConfidentialManufacturerNames(
+  text: string,
+  confidentialNames: string[],
+  replacement = "Azul Global Trade — Verified Turkish OEM"
+): string {
+  let clean = text || "";
+  const tokens = extractConfidentialTokens(confidentialNames).sort((a, b) => b.length - a.length);
+  for (const token of tokens) {
+    const re = unicodeWordBoundary(escapeRegex(token));
+    clean = clean.replace(re, replacement);
+  }
+  return clean;
+}
 
 export async function checkAzulB2bCompliance(
   text: string,
   options?: {
     allowedCertifications?: string[];
     checkInfraSecrets?: boolean;
+    checkClientSecrets?: boolean;
     extraConfidentialNames?: string[];
   }
 ): Promise<B2bComplianceReport> {
@@ -79,35 +129,23 @@ export async function checkAzulB2bCompliance(
 
   // 1. Dynamic Confidential Manufacturer Shield
   const dbNames = await getConfidentialManufacturerNames().catch(() => []);
-  const allConfidential = [...new Set([...dbNames, ...(options?.extraConfidentialNames || [])])];
+  const candidatePhrases = extractConfidentialTokens([
+    ...dbNames,
+    ...(options?.extraConfidentialNames || []),
+  ]);
 
-  for (const fullMfg of allConfidential) {
-    // Extract distinct company tokens (e.g. "Konya Celikel / Fimaks OEM Partner Line" -> checks full name and distinctive brand tokens >= 5 chars)
-    const cleanFull = fullMfg
-      .replace(/\b(OEM|Partner|Line|Export|Turkish|Machinery|Co\.|Industries|Union|Mill|Heavy|Tech|Tools)\b/gi, " ")
-      .trim();
-
-    const candidatePhrases = [
-      fullMfg.trim(),
-      ...cleanFull
-        .split(/[\/,&|]+/)
-        .map((s) => s.trim())
-        .filter((s) => s.length >= 5 && !/^(Konya|Ankara|Istanbul|Izmir|Bursa|Aydin|Aegean)$/i.test(s)),
-    ];
-
-    for (const phrase of candidatePhrases) {
-      if (phrase.length < 4) continue;
-      const re = unicodeWordBoundary(escapeRegex(phrase));
-      const matches = plain.match(re);
-      if (matches) {
-        for (const m of [...new Set(matches)]) {
-          violations.push({
-            code: "CONFIDENTIAL_MANUFACTURER_LEAK",
-            severity: "CRITICAL",
-            matched: m,
-            advice: `Confidentiality Shield Triggered: Internal factory identifier "${m}" leaked! Replace with "Azul Global Trade / Verified Turkish OEM".`,
-          });
-        }
+  for (const phrase of candidatePhrases) {
+    if (phrase.length < 4) continue;
+    const re = unicodeWordBoundary(escapeRegex(phrase));
+    const matches = plain.match(re);
+    if (matches) {
+      for (const m of [...new Set(matches)]) {
+        violations.push({
+          code: "CONFIDENTIAL_MANUFACTURER_LEAK",
+          severity: "CRITICAL",
+          matched: m,
+          advice: `Confidentiality Shield Triggered: Internal factory identifier "${m}" leaked! Replace with "Azul Global Trade / Verified Turkish OEM".`,
+        });
       }
     }
   }
@@ -144,8 +182,23 @@ export async function checkAzulB2bCompliance(
     }
   }
 
-  // 4. Internal Infrastructure Secret Guard
-  if (options?.checkInfraSecrets !== false) {
+  // 4. Cross-Domain Contamination Guard
+  for (const pat of CROSS_DOMAIN_PATTERNS) {
+    const matches = plain.match(pat.re);
+    if (matches) {
+      for (const m of [...new Set(matches)]) {
+        violations.push({
+          code: "CROSS_DOMAIN_CONTAMINATION",
+          severity: "CRITICAL",
+          matched: m,
+          advice: pat.advice,
+        });
+      }
+    }
+  }
+
+  // 5. Internal Infrastructure Secret Guard
+  if (options?.checkInfraSecrets !== false || options?.checkClientSecrets === true) {
     for (const pat of INFRA_SECRET_PATTERNS) {
       const matches = plain.match(pat.re);
       if (matches) {

@@ -15,24 +15,25 @@ import {
   X,
   Mail as MailIcon,
   ClipboardList,
-  Bot,
+  Radar,
   Image as ImageIcon,
   Layers,
-  Ship,
+  Globe,
   ExternalLink,
+  ShieldCheck,
 } from "lucide-react";
 
 const navigation = [
-  { name: "Overview", href: "/admin", icon: LayoutDashboard },
-  { name: "Autonomous SEO & AI Council", href: "/admin/seo-command", icon: Bot, highlight: true },
-  { name: "RFQ Proforma Requests", href: "/admin/quotes", icon: ClipboardList },
-  { name: "Buyer Messages", href: "/admin/messages", icon: MailIcon },
-  { name: "B2B Products & Supplier Vault", href: "/admin/products", icon: Package },
-  { name: "Categories & Divisions", href: "/admin/categories", icon: Layers },
-  { name: "Engineering Guides (Blog)", href: "/admin/blog", icon: FileText },
-  { name: "JSON Bulk Import", href: "/admin/products/json-import", icon: FileText },
-  { name: "Media Library", href: "/admin/image-upload", icon: ImageIcon },
-  { name: "Corporate Settings", href: "/admin/settings", icon: Layers },
+  { name: "Genel Bakış", href: "/admin", icon: LayoutDashboard },
+  { name: "SEO & GEO Komuta Merkezi", href: "/admin/seo-command", icon: Radar, highlight: true },
+  { name: "RFQ Proforma Talepleri", href: "/admin/quotes", icon: ClipboardList },
+  { name: "Alıcı Mesajları", href: "/admin/messages", icon: MailIcon },
+  { name: "B2B Ürünler & Tedarikçi Kasası", href: "/admin/products", icon: Package },
+  { name: "Kategoriler & Silolar", href: "/admin/categories", icon: Layers },
+  { name: "Mühendislik Rehberleri (Blog)", href: "/admin/blog", icon: FileText },
+  { name: "JSON Toplu Ürün Aktarımı", href: "/admin/products/json-import", icon: FileText },
+  { name: "Medya Kütüphanesi", href: "/admin/image-upload", icon: ImageIcon },
+  { name: "Kurumsal Ayarlar", href: "/admin/settings", icon: Layers },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -63,36 +64,36 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-100 flex">
+    <div className="min-h-screen bg-[#F8FAFC] flex">
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-950/75"
+            className="fixed inset-0 bg-slate-900/50"
             onClick={() => setSidebarOpen(false)}
           />
         </div>
       )}
 
-      {/* Sidebar */}
+      {/* Corporate Azul Blue Admin Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-68 bg-slate-950 text-slate-200 border-r border-slate-800 transform transition-transform duration-300 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white text-slate-700 border-r border-slate-200 transform transition-transform duration-300 lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
-        } flex flex-col w-64`}
+        } flex flex-col`}
       >
-        <div className="flex items-center justify-between h-16 px-5 border-b border-slate-800">
+        <div className="flex items-center justify-between h-16 px-5 border-b border-slate-200">
           <Link href="/admin" className="flex items-center gap-2.5">
-            <div className="w-8 h-8 bg-amber-500 text-slate-950 rounded-lg flex items-center justify-center font-black">
-              <Ship className="h-4 w-4" />
+            <div className="w-8 h-8 bg-gradient-to-r from-blue-600 to-cyan-600 text-white rounded-lg flex items-center justify-center shadow-sm">
+              <Globe className="h-4 w-4" />
             </div>
             <div>
-              <div className="text-sm font-extrabold text-white">AZUL COMMAND</div>
-              <div className="text-[10px] font-mono text-amber-400">B2B Export & SEO OS</div>
+              <div className="text-sm font-extrabold text-slate-900">AZUL GLOBAL</div>
+              <div className="text-[10px] font-semibold text-blue-600">Yönetim &amp; SEO Paneli</div>
             </div>
           </Link>
           <Button
             variant="ghost"
             size="sm"
-            className="lg:hidden text-slate-400"
+            className="lg:hidden text-slate-500"
             onClick={() => setSidebarOpen(false)}
           >
             <X className="h-5 w-5" />
@@ -101,7 +102,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
         <nav className="mt-4 px-3 flex-grow overflow-y-auto space-y-1">
           {navigation.map((item) => {
-            const isActive = pathname === item.href;
+            const isActive =
+              pathname === item.href ||
+              (item.href !== "/admin" && pathname?.startsWith(item.href));
             return (
               <Link
                 key={item.name}
@@ -109,45 +112,45 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 onClick={() => setSidebarOpen(false)}
                 className={`flex items-center px-3 py-2.5 text-xs font-semibold rounded-lg transition-colors ${
                   isActive
-                    ? "bg-amber-500 text-slate-950 font-bold"
+                    ? "bg-gradient-to-r from-blue-600 to-cyan-600 text-white shadow-sm"
                     : item.highlight
-                      ? "bg-amber-500/10 text-amber-300 border border-amber-500/30 hover:bg-amber-500/20"
-                      : "text-slate-300 hover:bg-slate-900 hover:text-white"
+                      ? "bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
                 <item.icon className="mr-2.5 h-4 w-4 flex-shrink-0" />
                 <span className="truncate">{item.name}</span>
-                {item.name === "Buyer Messages" && unreadCount > 0 && (
-                  <Badge className="ml-auto bg-red-500 text-white text-[10px]">{unreadCount}</Badge>
+                {item.href === "/admin/messages" && unreadCount > 0 && (
+                  <Badge className="ml-auto bg-rose-600 text-white text-[10px]">{unreadCount}</Badge>
                 )}
               </Link>
             );
           })}
         </nav>
 
-        <div className="p-3 border-t border-slate-800 space-y-1">
+        <div className="p-3 border-t border-slate-200 space-y-1">
           <Link
             href="/en"
             target="_blank"
-            className="flex items-center px-3 py-2 text-xs text-slate-400 hover:text-white rounded-lg hover:bg-slate-900"
+            className="flex items-center px-3 py-2 text-xs font-medium text-slate-600 hover:text-blue-700 rounded-lg hover:bg-slate-50"
           >
             <ExternalLink className="mr-2.5 h-4 w-4" />
-            Open Live Storefront
+            Canlı İhracat Vitrinini Aç
           </Link>
           <button
             type="button"
             onClick={handleSignOut}
-            className="w-full flex items-center px-3 py-2 text-xs text-red-400 hover:bg-slate-900 rounded-lg"
+            className="w-full flex items-center px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg"
           >
             <LogOut className="mr-2.5 h-4 w-4" />
-            Sign Out
+            Oturumu Kapat
           </button>
         </div>
       </aside>
 
       {/* Main Content */}
       <div className="lg:ml-64 flex-1 min-w-0 flex flex-col">
-        <header className="bg-white border-b border-slate-200 h-14 px-6 flex items-center justify-between sticky top-0 z-30">
+        <header className="bg-white border-b border-slate-200 h-14 px-6 flex items-center justify-between sticky top-0 z-30 print:hidden">
           <div className="flex items-center gap-3">
             <Button
               variant="ghost"
@@ -157,17 +160,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             >
               <Menu className="h-5 w-5" />
             </Button>
-            <span className="text-xs font-mono text-slate-500">
-              https://www.azulglobaltrade.com · Multi-Vertical Silo Engine
+            <span className="text-xs font-medium text-slate-500">
+              azulglobaltrade.com · Çoklu Silo B2B İhracat &amp; Otonom SEO/GEO
             </span>
           </div>
-          <Badge variant="outline" className="font-mono text-xs border-emerald-300 text-emerald-700 bg-emerald-50">
-            Supplier Confidentiality Shield: ACTIVE
+          <Badge variant="outline" className="text-xs border-emerald-300 text-emerald-700 bg-emerald-50 flex items-center gap-1">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>Tedarikçi Gizlilik Kalkanı: AKTİF</span>
           </Badge>
         </header>
 
         <main className="p-6 flex-1">
-          <Suspense fallback={<div className="text-sm text-slate-500">Loading module...</div>}>
+          <Suspense fallback={<div className="text-sm text-slate-500">Modül yükleniyor...</div>}>
             {children}
           </Suspense>
         </main>
